@@ -1,0 +1,53 @@
+
+[start] running at frame 7654
+partner 0xFF0008C2
+OSafeThread.CalmActor -> 
+SexLabFramework.QuickStart -> {"editorId":"SexLabThread01","formId":"0x14062452","formType":"77","name":"SexLab Thread 01","scriptType":"sslThreadController"}
+PansexualSexLab.ThreadIdOf -> 1
+SexLabFramework.IsActorActive -> true
+SexLabFramework.HookActors -> [{"editorId":"","formId":"0x00000014","formType":"62","scriptType":"Actor"},{"editorId":"","formId":"0xFF0008C2","formType":"62","scriptType":"Actor"}]
+SexLabFramework.HookVictim -> {"editorId":"","formId":"0x00000014","formType":"62","scriptType":"Actor"}
+Game.GetFormFromFile -> {"editorId":"","formId":"0x1400E50F","formType":"11","name":"SexLab Animating Actors","scriptType":"Faction"}
+Actor.IsInFaction -> true
+sslThreadController.GetTags -> ["dominant","Forced","Aggressive","Standing"]
+sslThreadController.HasTag -> false
+sslThreadController.HasTag -> true
+sslThreadController.IsVictim -> true
+sslThreadController.IsConsent -> false
+sslThreadController.GetActiveScene -> ""
+PansexualSexLab.ThreadIsAggressive -> true
+PansexualSexLab.ThreadStage -> 2
+PansexualSexLab.ThreadStageCount -> 3
+SexLabFramework.GetGender -> 0
+SexLabFramework.GetEnjoyment -> 0
+PansexualSexLab.ThreadCum -> -1
+PansexualSexLab.ThreadCum -> -1
+OActor.Climax -> 
+PansexualSexLab.OrgasmCount -> 1
+PansexualSexLab.ThreadStageCount -> 2
+PansexualSexLab.ThreadStage -> 2
+OActor.GetThreadID -> 0
+OThread.GetScene -> "AnubsFacesit-1"
+OThread.Stop -> 
+SexLabFramework.IsActorActive -> false
+Actor.IsInFaction -> false
+SexLabFramework.HookActors -> [{"editorId":"","formId":"0x00000014","formType":"62","scriptType":"Actor"},{"editorId":"","formId":"0xFF0008C2","formType":"62","scriptType":"Actor"}]
+--- thread builder ---
+SexLabFramework.NewThread -> {"editorId":"SexLabThread00","formId":"0x14061EEF","formType":"77","name":"SexLab Thread 00","scriptType":"sslThreadController"}
+PansexualSexLab.ThreadIdOf -> 0
+sslThreadModel.AddActor -> 0
+sslThreadModel.AddActor -> 1
+sslThreadModel.AddActor -> -1
+sslThreadModel.SetHook -> 
+sslThreadModel.DisableBedUse -> 
+PansexualSexLab.BuilderActors -> [{"editorId":"","formId":"0x00000014","formType":"62","scriptType":"Actor"},{"editorId":"","formId":"0xFF0008C2","formType":"62","scriptType":"Actor"}]
+PansexualSexLab.BuilderVictim -> {"editorId":"","formId":"0x00000014","formType":"62","scriptType":"Actor"}
+PansexualSexLab.BuilderHooks -> "PansexualBuilderA,PansexualBuilderB"
+PansexualSexLab.BuilderAllowBed -> false
+sslThreadModel.StartThread -> {"editorId":"SexLabThread00","formId":"0x14061EEF","formType":"77","name":"SexLab Thread 00","scriptType":"sslThreadController"}
+PansexualSexLab.ThreadActors -> [{"editorId":"","formId":"0x00000014","formType":"62","scriptType":"Actor"},{"editorId":"","formId":"0xFF0008C2","formType":"62","scriptType":"Actor"}]
+PansexualSexLab.ThreadVictim -> {"editorId":"","formId":"0x00000014","formType":"62","scriptType":"Actor"}
+PansexualSexLab.ThreadHooks -> ["PansexualBuilderA","PansexualBuilderB"]
+PansexualSexLab.ThreadIsAggressive -> true
+OActor.GetThreadID -> 0
+OThread.GetScene -> "AnubsFacesit-1"

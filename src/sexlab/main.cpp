@@ -1,0 +1,71 @@
+#include "sexlab/Papyrus.h"
+#include "sexlab/Requests.h"
+#include "sexlab/Threads.h"
+#include "sexlab/Actors.h"
+#include "sexlab/Translation.h"
+
+namespace
+{
+    bool InitLogger()
+    {
+        auto path = logger::log_directory();
+        if (!path) {
+            return false;
+        }
+        *path /= "SexLabUtil.log";
+        auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path->string(), true);
+        auto log = std::make_shared<spdlog::logger>("global", std::move(sink));
+        log->set_level(spdlog::level::info);
+        log->flush_on(spdlog::level::info);
+        log->set_pattern("[%T] [%l] %v");
+        spdlog::set_default_logger(std::move(log));
+        return true;
+    }
+
+    void OnMessage(SKSE::MessagingInterface::Message* a_msg)
+    {
+        switch (a_msg->type) {
+        case SKSE::MessagingInterface::kPostLoad:
+            Threads::Init();
+            break;
+        case SKSE::MessagingInterface::kDataLoaded:
+            Translation::Load();
+            Actors::BuildRaceKeys();
+            break;
+        case SKSE::MessagingInterface::kPostLoadGame:
+        case SKSE::MessagingInterface::kNewGame:
+            {
+                auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+                RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
+                vm->DispatchStaticCall("SexLabInterface", "DisableOSLSexLabAdapter", RE::MakeFunctionArguments(), callback);
+            }
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
+{
+    InitLogger();
+    SKSE::Init(a_skse, false);
+    logger::info("SexLabUtil (Framework Unifier) loaded");
+
+    SKSE::GetMessagingInterface()->RegisterListener(OnMessage);
+    SKSE::GetPapyrusInterface()->Register(Papyrus::Register);
+
+    auto* serialization = SKSE::GetSerializationInterface();
+    serialization->SetUniqueID('PSXL');
+    serialization->SetSaveCallback([](SKSE::SerializationInterface* a_intfc) { Requests::Save(a_intfc); });
+    serialization->SetRevertCallback([](SKSE::SerializationInterface*) { Requests::Revert(); });
+    serialization->SetLoadCallback([](SKSE::SerializationInterface* a_intfc) {
+        std::uint32_t type, version, length;
+        while (a_intfc->GetNextRecordInfo(type, version, length)) {
+            if (type == 'REQS') {
+                Requests::Load(a_intfc, version, length);
+            }
+        }
+    });
+    return true;
+}
