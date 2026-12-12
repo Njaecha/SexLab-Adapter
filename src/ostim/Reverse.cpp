@@ -11,6 +11,8 @@ namespace Reverse
         std::unordered_map<std::string, std::vector<std::string>> sceneTags;
         std::unordered_map<std::string, DerivedAction> actions;
         std::unordered_map<std::string, std::vector<std::string>> actionTags;
+        std::vector<std::pair<std::int32_t, std::int32_t>> interactionPairs;
+        std::map<std::pair<std::int32_t, std::int32_t>, std::vector<std::string>> interactionActions;
 
         bool Has(const std::vector<std::string>& a_list, std::string_view a_value)
         {
@@ -105,6 +107,18 @@ namespace Reverse
 
         if (auto it = root.find("actions"); it != root.end() && it->is_object()) {
             LoadList(*it, actionTags);
+        }
+        if (auto it = root.find("interactions"); it != root.end() && it->is_object()) {
+            for (auto& [action, pair] : it->items()) {
+                if (!pair.is_array() || pair.size() != 2) {
+                    continue;
+                }
+                const std::pair<std::int32_t, std::int32_t> key{ pair[0].get<std::int32_t>(), pair[1].get<std::int32_t>() };
+                if (!interactionActions.contains(key)) {
+                    interactionPairs.push_back(key);
+                }
+                interactionActions[key].push_back(Lower(action));
+            }
         }
 
         const auto from = root.find("fromSexLab");
@@ -221,5 +235,31 @@ namespace Reverse
                 action.target = slToOStim[action.target];
             }
         }
+    }
+
+    std::vector<DerivedAction> ActionsFromInteractions(const std::vector<std::uint32_t>& a_masks, const std::vector<bool>& a_schlongs)
+    {
+        std::vector<DerivedAction> out;
+        const auto count = a_masks.size();
+        auto has = [&](std::size_t a_index, std::int32_t a_bit) { return a_bit >= 0 && a_bit < 32 && (a_masks[a_index] & (1u << a_bit)) != 0; };
+        for (const auto& pair : interactionPairs) {
+            const auto& names = interactionActions[pair];
+            for (std::size_t i = 0; i < count; ++i) {
+                for (std::size_t j = 0; j < count; ++j) {
+                    if (i == j || (pair.first == pair.second && j < i) || !has(i, pair.first) || !has(j, pair.second)) {
+                        continue;
+                    }
+                    std::string name = names.front();
+                    const bool targetSchlong = j < a_schlongs.size() && a_schlongs[j];
+                    if (pair == std::pair{ 17, 18 }) {
+                        name = targetSchlong ? "blowjob" : "vulvaleating";
+                    } else if (pair == std::pair{ 7, 8 }) {
+                        name = targetSchlong ? "handjob" : "vaginalfingering";
+                    }
+                    Add(out, { name, static_cast<std::int32_t>(i), static_cast<std::int32_t>(j) }, count);
+                }
+            }
+        }
+        return out;
     }
 }

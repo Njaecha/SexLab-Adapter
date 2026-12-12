@@ -161,6 +161,12 @@ namespace PapyrusLibrary
             return Fixed(out);
         }
 
+        RE::BSFixedString StageIDOf(Tag, RE::BSFixedString a_id)
+        {
+            const auto* scene = Library::Find(a_id.c_str());
+            return scene ? RE::BSFixedString{ scene->stageID } : RE::BSFixedString{};
+        }
+
         Strings Requirements(Tag, RE::BSFixedString a_id, std::int32_t a_position)
         {
             const auto* scene = Library::Find(a_id.c_str());
@@ -395,6 +401,7 @@ namespace PapyrusLibrary
         BIND("FUOStimBridge", "AllIn", AllIn);
         BIND("FUOStimBridge", "Overlap", Overlap);
         BIND("FUOStimBridge", "Requirements", Requirements);
+        BIND("FUOStimBridge", "StageIDOf", StageIDOf);
 
         BIND("FUOStimBridge", "AllScenes", GetAllScenes);
         BIND("FUOStimBridge", "ScenesInRange", GetScenesInRange);
@@ -409,7 +416,7 @@ namespace PapyrusLibrary
         BIND("OMetadata", "GetActorTags", GetActorTags);
         BIND("OMetadata", "HasActorTag", HasActorTag);
         BIND("OMetadata", "HasActions", HasActions);
-        BIND("OMetadata", "GetActionTypes", GetActionTypes);
+        BIND("FUOStimBridge", "SceneActionTypes", GetActionTypes);
         BIND("OMetadata", "GetActionType", GetActionType);
         BIND("OMetadata", "GetActionActors", GetActionActors);
         BIND("OMetadata", "GetActionActor", GetActionActor);

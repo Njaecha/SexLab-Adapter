@@ -13,6 +13,8 @@ namespace Library
         std::int32_t stageCount = 1;
         std::vector<std::int32_t> genders;
         std::vector<std::size_t> slOrder;
+        std::vector<std::int32_t> sexMasks;
+        std::string stageID;
         std::vector<std::string> tags;
         std::vector<std::vector<std::string>> actorTags;
         std::vector<Reverse::DerivedAction> actions;
@@ -50,6 +52,7 @@ namespace Library
     std::size_t AnimationCount();
     const Scene* Find(std::string_view a_id);
     std::vector<std::string> AllIDs();
+    std::int32_t StageNumber(std::string_view a_registry, std::string_view a_stageID);
 
     std::vector<std::string> Tags(std::string_view a_csv);
     TagMatrix TagMatrixOf(std::string_view a_text);

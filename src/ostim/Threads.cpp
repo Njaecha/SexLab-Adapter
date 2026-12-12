@@ -19,6 +19,9 @@ namespace Adapter
         std::unordered_map<std::int32_t, std::int32_t> slToOStim;
         std::unordered_map<std::int32_t, std::vector<std::string>> pending;
         std::unordered_map<std::int32_t, std::int32_t> aliases;
+        std::unordered_map<std::int32_t, std::string> requestedNodes;
+
+        void DispatchStatic(const char* a_function, RE::BSScript::IFunctionArguments* a_args);
         std::int32_t nextID = 1;
         std::queue<std::int32_t> freeIDs;
 
@@ -213,9 +216,12 @@ namespace Adapter
                     thread->victims = a_state.victims;
                     thread->furniture = a_state.furniture;
 
+                    if (!a_state.stageID.empty()) {
+                        a_state.stage = Library::StageNumber(a_state.registry, a_state.stageID);
+                    }
                     const auto nodeID = a_state.registry + "-" + std::to_string(std::max(a_state.stage, 1));
                     if (!thread->node || thread->node->Id() != Reverse::Lower(nodeID) || a_state.type != "stage") {
-                        auto node = std::make_unique<NodeImpl>(nodeID, a_state.tags, a_state.positions, order);
+                        auto node = std::make_unique<NodeImpl>(nodeID, a_state.tags, a_state.positions, order, a_state.interactions);
                         node->furnitureType = a_state.furniture ? Services::FurnitureType(Services::FurnitureTypeOf(a_state.furniture)) : nullptr;
                         nodeChanged = !thread->node || thread->node->Id() != node->Id();
                         thread->node = node.get();
@@ -248,6 +254,18 @@ namespace Adapter
                 SendStart(thread);
                 Notify(nodeListeners, static_cast<OStim::Thread*>(thread));
                 SendSceneChanged(thread);
+                std::string requested;
+                {
+                    std::lock_guard guard{ lock };
+                    if (auto it = requestedNodes.find(thread->id); it != requestedNodes.end()) {
+                        requested = Reverse::Lower(it->second);
+                        requestedNodes.erase(it);
+                    }
+                }
+                if (!requested.empty() && thread->node && requested != thread->node->Id() && Library::Find(requested)) {
+                    std::int32_t id = thread->id;
+                    DispatchStatic("GoToScene", RE::MakeFunctionArguments(std::move(id), std::string{ requested }));
+                }
             } else if (nodeChanged) {
                 Notify(nodeListeners, static_cast<OStim::Thread*>(thread));
                 SendSceneChanged(thread);
@@ -668,6 +686,7 @@ namespace Adapter
             std::lock_guard guard{ lock };
             if (a_tid < 0) {
                 pending.erase(a_ostimID);
+                requestedNodes.erase(a_ostimID);
                 FreeID(a_ostimID);
                 logger::info("OStim thread {}: SexLab could not start the scene", a_ostimID);
                 return;
@@ -694,6 +713,7 @@ namespace Adapter
         slToOStim.clear();
         pending.clear();
         aliases.clear();
+        requestedNodes.clear();
         nextID = 1;
         freeIDs = {};
         lastClimax.clear();
@@ -757,6 +777,11 @@ namespace Adapter
                 id = AllocateID();
             }
             pending[id] = std::move(a_metadata);
+            if (!a_startingNode.empty()) {
+                requestedNodes[id] = std::string{ a_startingNode };
+            } else {
+                requestedNodes.erase(id);
+            }
         }
 
         const auto registry = RegistryOf(a_startingNode);
@@ -776,11 +801,19 @@ namespace Adapter
         std::int32_t tid = -1;
         {
             std::lock_guard guard{ lock };
-            auto it = threads.find(Resolve(a_id));
-            if (it == threads.end()) {
+            const auto id = Resolve(a_id);
+            if (auto it = threads.find(id); it != threads.end()) {
+                tid = it->second->slTid;
+            } else {
+                for (auto& [slTid, ostimID] : slToOStim) {
+                    if (ostimID == id) {
+                        tid = slTid;
+                    }
+                }
+            }
+            if (tid < 0) {
                 return;
             }
-            tid = it->second->slTid;
         }
         SKSE::GetTaskInterface()->AddTask([tid]() mutable { DispatchStatic("EndScene", RE::MakeFunctionArguments(std::move(tid))); });
     }

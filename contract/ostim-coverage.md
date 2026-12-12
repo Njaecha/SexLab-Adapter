@@ -5,11 +5,11 @@
 ## All
 
 - OThread.QuickStart: native
-- OThread.IsRunning: native
+- OThread.IsRunning: papyrus
 - OThread.Stop: native
 - OThread.GetThreadCount: native
-- OThread.GetAllThreadIDs: native
-- OThread.GetScene: native
+- OThread.GetAllThreadIDs: papyrus
+- OThread.GetScene: papyrus
 - OThread.NavigateTo: papyrus
 - OThread.QueueNavigation: papyrus
 - OThread.WarpTo: papyrus
@@ -19,7 +19,7 @@
 - OThread.GetSpeed: native
 - OThread.SetSpeed: inert
 - OThread.PlaySequence: inert
-- OThread.GetActors: native
+- OThread.GetActors: papyrus
 - OThread.GetActor: native
 - OThread.GetActorPosition: native
 - OThread.StallClimax: papyrus
@@ -356,7 +356,7 @@
 - OMetadata.FindAllActionsForParticipantsAllCSV: papyrus
 - OMetadata.FindActionSuperloadCSVv2: native
 - OMetadata.FindActionsSuperloadCSVv2: native
-- OMetadata.GetActionTypes: native
+- OMetadata.GetActionTypes: papyrus
 - OMetadata.GetActionType: native
 - OMetadata.GetActionActors: native
 - OMetadata.GetActionActor: native

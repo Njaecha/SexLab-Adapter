@@ -83,7 +83,8 @@ namespace Adapter
     class NodeImpl : public OStim::Node
     {
     public:
-        NodeImpl(std::string a_id, const std::vector<std::string>& a_slTags, const std::vector<RE::Actor*>& a_slActors, const std::vector<std::size_t>& a_order);
+        NodeImpl(std::string a_id, const std::vector<std::string>& a_slTags, const std::vector<RE::Actor*>& a_slActors, const std::vector<std::size_t>& a_order,
+            const std::vector<std::uint32_t>& a_interactions);
 
         const char* getNodeID() override { return id.c_str(); }
         uint32_t getActorCount() override { return static_cast<uint32_t>(actors.size()); }

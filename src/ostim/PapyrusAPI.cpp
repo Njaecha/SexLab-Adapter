@@ -556,13 +556,13 @@ namespace PapyrusAPI
     bool Register(RE::BSScript::IVirtualMachine* a_vm)
     {
         BIND("OThread", "QuickStart", QuickStart);
-        BIND("OThread", "IsRunning", IsRunning);
+        BIND("FUOStimBridge", "ThreadIsRunning", IsRunning);
         BIND("OThread", "Stop", Stop);
         BIND("OThread", "GetThreadCount", GetThreadCount);
-        BIND("OThread", "GetAllThreadIDs", GetAllThreadIDs);
-        BIND("OThread", "GetScene", GetScene);
+        BIND("FUOStimBridge", "ThreadIDs", GetAllThreadIDs);
+        BIND("FUOStimBridge", "ThreadScene", GetScene);
         BIND("OThread", "GetSpeed", GetSpeed);
-        BIND("OThread", "GetActors", GetActors);
+        BIND("FUOStimBridge", "ThreadActors", GetActors);
         BIND("OThread", "GetActor", GetActor);
         BIND("OThread", "GetActorPosition", GetActorPosition);
         BIND("OThread", "IsClimaxStalled", ThreadIsClimaxStalled);

@@ -86,7 +86,7 @@ namespace Adapter
     }
 
     NodeImpl::NodeImpl(std::string a_id, const std::vector<std::string>& a_slTags, const std::vector<RE::Actor*>& a_slActors,
-        const std::vector<std::size_t>& a_order) :
+        const std::vector<std::size_t>& a_order, const std::vector<std::uint32_t>& a_interactions) :
         id{ Reverse::Lower(a_id) }
     {
         for (std::size_t i = 0; i < a_slActors.size(); ++i) {
@@ -95,7 +95,16 @@ namespace Adapter
         for (auto& tag : Reverse::SceneTags(a_slTags)) {
             tags.push_back(std::make_unique<NodeTagImpl>(std::move(tag)));
         }
-        auto derived = Reverse::Actions(a_slTags, a_slActors);
+        std::vector<Reverse::DerivedAction> derived;
+        if (a_interactions.size() == a_slActors.size() && std::ranges::any_of(a_interactions, [](auto m) { return m != 0; })) {
+            std::vector<bool> schlongs;
+            for (auto* actor : a_slActors) {
+                schlongs.push_back(Reverse::HasSchlong(actor));
+            }
+            derived = Reverse::ActionsFromInteractions(a_interactions, schlongs);
+        } else {
+            derived = Reverse::Actions(a_slTags, a_slActors);
+        }
         Reverse::Reorder(derived, a_order);
         for (auto& action : derived) {
             actions.push_back(std::make_unique<ActionImpl>(GetActionType(action.id), action.actor, action.target));

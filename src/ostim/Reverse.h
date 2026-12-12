@@ -18,5 +18,6 @@ namespace Reverse
     std::vector<DerivedAction> Actions(const std::vector<std::string>& a_slTags, const std::vector<RE::Actor*>& a_actors);
     std::vector<std::string> ActionTags(std::string_view a_action);
     std::vector<std::size_t> OStimOrder(const std::vector<bool>& a_males);
+    std::vector<DerivedAction> ActionsFromInteractions(const std::vector<std::uint32_t>& a_masks, const std::vector<bool>& a_schlongs);
     void Reorder(std::vector<DerivedAction>& a_actions, const std::vector<std::size_t>& a_order);
 }

@@ -46,18 +46,20 @@ namespace Library
         template <class Check>
         bool Matrix(const Scene& a_scene, const TagMatrix& a_matrix, bool a_forAll, Check a_check)
         {
+            bool constrained = false;
             bool any = false;
             for (std::size_t i = 0; i < a_matrix.size(); ++i) {
                 if (a_matrix[i].empty()) {
                     continue;
                 }
+                constrained = true;
                 const bool ok = i < a_scene.genders.size() && a_check(ActorTags(a_scene, i), a_matrix[i]);
                 if (a_forAll && !ok) {
                     return false;
                 }
                 any = any || ok;
             }
-            return a_forAll || any;
+            return !constrained || a_forAll || any;
         }
 
         template <class T>
@@ -206,6 +208,18 @@ namespace Library
         return out;
     }
 
+    std::int32_t StageNumber(std::string_view a_registry, std::string_view a_stageID)
+    {
+        std::shared_lock guard{ lock };
+        const auto registry = Reverse::Lower(a_registry);
+        for (auto& scene : scenes) {
+            if (scene.stageID == a_stageID && Reverse::Lower(scene.registry) == registry) {
+                return scene.stage;
+            }
+        }
+        return 0;
+    }
+
     std::vector<std::string> Tags(std::string_view a_csv)
     {
         std::vector<std::string> out;
@@ -269,8 +283,16 @@ namespace Library
             if (!actor) {
                 return false;
             }
-            const auto gender = a_scene.genders[i];
             const bool creature = IsCreature(actor);
+            if (i < a_scene.sexMasks.size()) {
+                const auto mask = a_scene.sexMasks[i];
+                const bool fits = creature ? (mask & 0x18) != 0 : (Reverse::HasSchlong(actor) ? (mask & 0x5) != 0 : (mask & 0x6) != 0);
+                if (!fits) {
+                    return false;
+                }
+                continue;
+            }
+            const auto gender = a_scene.genders[i];
             if (gender >= 2) {
                 if (!creature) {
                     return false;

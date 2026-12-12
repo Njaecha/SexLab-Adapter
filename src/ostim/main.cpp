@@ -1,12 +1,36 @@
 #include "ostim/PapyrusAPI.h"
 #include "ostim/Reverse.h"
+#include "ostim/SLPP.h"
 #include "ostim/Services.h"
 #include "ostim/Threads.h"
 
 #include "PluginInterface/InterfaceExchangeMessage.h"
 
+#include <intrin.h>
+
 namespace
 {
+    // Plugins with their own SexLab support; they get no OStim interfaces so they don't drive the same scene twice.
+    constexpr std::array kHiddenFrom{ "AccuratePenetration"sv };
+
+    bool IsHiddenFrom(std::string_view a_plugin)
+    {
+        return std::ranges::any_of(kHiddenFrom, [&](std::string_view hidden) {
+            return hidden.size() == a_plugin.size() && _strnicmp(hidden.data(), a_plugin.data(), hidden.size()) == 0;
+        });
+    }
+
+    std::string ModuleOf(void* a_address)
+    {
+        HMODULE module = nullptr;
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCWSTR>(a_address), &module)) {
+            return {};
+        }
+        char path[MAX_PATH]{};
+        GetModuleFileNameA(module, path, MAX_PATH);
+        return std::filesystem::path{ path }.stem().string();
+    }
+
     bool InitLogger()
     {
         auto path = logger::log_directory();
@@ -24,8 +48,8 @@ namespace
     }
 
     void ThreadEvent(RE::StaticFunctionTag*, std::int32_t a_tid, RE::BSFixedString a_type, std::vector<RE::Actor*> a_positions,
-        RE::BSFixedString a_registry, std::int32_t a_stage, std::vector<RE::BSFixedString> a_tags, std::vector<RE::Actor*> a_victims,
-        RE::TESObjectREFR* a_furniture)
+        RE::BSFixedString a_registry, std::int32_t a_stage, RE::BSFixedString a_stageID, std::vector<RE::BSFixedString> a_tags,
+        std::vector<RE::Actor*> a_victims, RE::TESObjectREFR* a_furniture, std::vector<std::int32_t> a_interactions)
     {
         Adapter::SLState state;
         state.tid = a_tid;
@@ -37,6 +61,10 @@ namespace
         }
         state.registry = a_registry.c_str();
         state.stage = a_stage;
+        state.stageID = a_stageID.c_str();
+        for (auto mask : a_interactions) {
+            state.interactions.push_back(static_cast<std::uint32_t>(mask));
+        }
         for (auto& tag : a_tags) {
             state.tags.emplace_back(tag.c_str());
         }
@@ -65,6 +93,7 @@ namespace
         a_vm->RegisterFunction("ThreadEvent", kClass, ThreadEvent);
         a_vm->RegisterFunction("Climax", kClass, Climax);
         a_vm->RegisterFunction("BindStart", kClass, BindStart);
+        a_vm->RegisterFunction("IsPlus", kClass, +[](RE::StaticFunctionTag*) { return SLPP::IsPlus(); });
         return PapyrusAPI::Register(a_vm) && PapyrusLibrary::Register(a_vm) && PapyrusMisc::Register(a_vm);
     }
 
@@ -80,6 +109,7 @@ namespace
         switch (a_msg->type) {
         case SKSE::MessagingInterface::kDataLoaded:
             Reverse::Load();
+            SLPP::Load();
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
             Adapter::Reset();
@@ -98,14 +128,25 @@ namespace
 
     void OnAnySender(SKSE::MessagingInterface::Message* a_msg)
     {
-        if (a_msg->type == OStim::InterfaceExchangeMessage::MESSAGE_TYPE && a_msg->data) {
-            static_cast<OStim::InterfaceExchangeMessage*>(a_msg->data)->interfaceMap = Adapter::GetInterfaceMap();
+        if (a_msg->type != OStim::InterfaceExchangeMessage::MESSAGE_TYPE || !a_msg->data) {
+            return;
         }
+        const std::string_view sender = a_msg->sender ? a_msg->sender : "";
+        if (IsHiddenFrom(sender)) {
+            logger::info("not handing OStim interfaces to {}", sender);
+            return;
+        }
+        static_cast<OStim::InterfaceExchangeMessage*>(a_msg->data)->interfaceMap = Adapter::GetInterfaceMap();
     }
 }
 
 extern "C" __declspec(dllexport) OStim::InterfaceMap* requestInterfaceMap()
 {
+    const auto caller = ModuleOf(_ReturnAddress());
+    if (IsHiddenFrom(caller)) {
+        logger::info("not handing OStim interfaces to {}", caller);
+        return nullptr;
+    }
     return Adapter::GetInterfaceMap();
 }
 

@@ -70,6 +70,8 @@ namespace Adapter
         std::vector<RE::Actor*> positions;
         std::string registry;
         std::int32_t stage = 0;
+        std::string stageID;
+        std::vector<std::uint32_t> interactions;
         std::vector<std::string> tags;
         std::vector<RE::Actor*> victims;
         RE::TESObjectREFR* furniture = nullptr;
