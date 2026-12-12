@@ -24,6 +24,11 @@ THREAD_IDS = [0x061EEF, 0x062452] + list(range(0x06C62C, 0x06C639))
 FRAMEWORK_SCRIPTS = ["sslActorStats", "SexLabFramework", "sslThreadLibrary", "sslSystemConfig", "sslActorLibrary", "sslThreadSlots",
                      "sslAnimationSlots", "sslVoiceSlots", "sslExpressionSlots", "sslObjectFactory"]
 
+REGISTRY_QUESTS = {
+    "SexLabQuestAnimations": (0x0639DF, "SexLab Animations", "sslAnimationSlots"),
+    "SexLabQuestCreatureAnimations": (0x0664FB, "SexLab Creature Animations", "sslCreatureAnimationSlots"),
+}
+
 FACTIONS = {
     "SexLabAnimatingFaction": (0x00E50F, "SexLab Animating Actors"),
     "SexLabGenderFaction": (0x043A43, "SexLab Gender Faction"),
@@ -113,6 +118,12 @@ def records():
     ] + [{"field_path": "VirtualMachineAdapter.Scripts", "op": "Add", "compose": script(s)} for s in FRAMEWORK_SCRIPTS]})
     for i in range(len(THREAD_IDS)):
         out.append(thread_quest(i))
+    for eid, (_, name, script_name) in REGISTRY_QUESTS.items():
+        out.append({"record_type": "Quest", "editorid": eid, "ops": [
+            {"field_path": "Name", "value": name},
+            {"field_path": "Flags", "value": "StartGameEnabled"},
+            {"field_path": "VirtualMachineAdapter.Scripts", "op": "Add", "compose": script(script_name)},
+        ]})
     return out
 
 
@@ -122,6 +133,7 @@ def targets():
     t.update({eid: fid for eid, (fid, _) in FORMLISTS.items()})
     t["SexLabQuestFramework"] = 0x000D62
     t.update({f"SexLabThread{i:02d}": fid for i, fid in enumerate(THREAD_IDS)})
+    t.update({eid: fid for eid, (fid, _, _) in REGISTRY_QUESTS.items()})
     return t
 
 

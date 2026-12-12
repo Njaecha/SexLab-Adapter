@@ -2,9 +2,22 @@
 
 #include "sexlab/Threads.h"
 #include "sexlab/Translation.h"
+#include "sexlab/Registry.h"
 
 namespace Actors
 {
+    bool CanAnimate(RE::Actor* a_actor)
+    {
+        if (!a_actor || a_actor->IsDead() || a_actor->IsDisabled() || !a_actor->Is3DLoaded() || a_actor->IsChild() || a_actor->IsOnMount()) {
+            return false;
+        }
+        if (Threads::IsActorActive(a_actor) || Threads::FindByActor(a_actor) >= 0) {
+            return false;
+        }
+        static auto* forbidden = RE::TESDataHandler::GetSingleton()->LookupForm<RE::TESFaction>(0x049068, "SexLab.esm");
+        return !(forbidden && a_actor->IsInFaction(forbidden));
+    }
+
     namespace
     {
         std::unordered_map<RE::FormID, std::string> raceKeys;
@@ -13,14 +26,7 @@ namespace Actors
 
         bool Valid(RE::Actor* a_actor)
         {
-            if (!a_actor || a_actor->IsPlayerRef() || a_actor->IsDead() || a_actor->IsDisabled() || !a_actor->Is3DLoaded() || a_actor->IsChild() || a_actor->IsOnMount()) {
-                return false;
-            }
-            if (Threads::IsActorActive(a_actor) || Threads::FindByActor(a_actor) >= 0) {
-                return false;
-            }
-            static auto* forbidden = RE::TESDataHandler::GetSingleton()->LookupForm<RE::TESFaction>(0x049068, "SexLab.esm");
-            return !(forbidden && a_actor->IsInFaction(forbidden));
+            return a_actor && !a_actor->IsPlayerRef() && CanAnimate(a_actor);
         }
 
         bool GenderMatches(RE::Actor* a_actor, std::int32_t a_wanted, bool a_creatures)
@@ -88,6 +94,27 @@ namespace Actors
         logger::info("Race keys: {} creature types, {} listed races", keywordKeys.size(), raceKeys.size());
     }
 
+    void AddRaceKey(RE::TESRace* a_race, std::string_view a_key)
+    {
+        if (a_race && !a_key.empty()) {
+            if (!built) {
+                BuildRaceKeys();
+            }
+            raceKeys[a_race->GetFormID()] = a_key;
+        }
+    }
+
+    std::vector<RE::TESRace*> RacesForKey(std::string_view a_key)
+    {
+        std::vector<RE::TESRace*> out;
+        for (auto* race : RE::TESDataHandler::GetSingleton()->GetFormArray<RE::TESRace>()) {
+            if (race && GetRaceKey(race) == a_key) {
+                out.push_back(race);
+            }
+        }
+        return out;
+    }
+
     std::string GetRaceKey(RE::TESRace* a_race)
     {
         if (!a_race) {
@@ -107,10 +134,66 @@ namespace Actors
         return {};
     }
 
+    std::int32_t Sex(RE::Actor* a_actor)
+    {
+        if (!a_actor) {
+            return -1;
+        }
+        if (const auto forced = Registry::GetForcedSex(a_actor); forced >= 0) {
+            return forced;
+        }
+        const auto* base = a_actor->GetActorBase();
+        const auto female = base && base->GetSex() == RE::SEX::kFemale;
+        if (!a_actor->HasKeywordString("ActorTypeNPC")) {
+            return female ? 4 : 3;
+        }
+        return female ? 1 : 0;
+    }
+
+    std::int32_t Validate(RE::Actor* a_actor)
+    {
+        if (!a_actor) {
+            return -1;
+        }
+        if (a_actor->IsChild()) {
+            return -2;
+        }
+        if (Threads::IsActorActive(a_actor) || Threads::FindByActor(a_actor) >= 0) {
+            return -10;
+        }
+        static auto* forbidden = RE::TESDataHandler::GetSingleton()->LookupForm<RE::TESFaction>(0x049068, "SexLab.esm");
+        if (forbidden && a_actor->IsInFaction(forbidden)) {
+            return -11;
+        }
+        if (!a_actor->Is3DLoaded()) {
+            return -12;
+        }
+        if (a_actor->IsDead()) {
+            return -13;
+        }
+        if (a_actor->IsDisabled()) {
+            return -14;
+        }
+        if (a_actor->AsActorState() && a_actor->AsActorState()->IsFlying()) {
+            return -15;
+        }
+        if (a_actor->IsOnMount()) {
+            return -16;
+        }
+        if (!a_actor->HasKeywordString("ActorTypeNPC") && GetRaceKey(a_actor->GetRace()).empty()) {
+            return -18;
+        }
+        return 1;
+    }
+
     std::int32_t Gender(RE::Actor* a_actor)
     {
         if (!a_actor) {
             return -1;
+        }
+        if (const auto forced = Registry::GetForcedSex(a_actor); forced >= 0) {
+            constexpr std::int32_t map[] = { 0, 1, 1, 2, 3 };
+            return forced < 5 ? map[forced] : 0;
         }
         const auto* base = a_actor->GetActorBase();
         const auto sex = base && base->GetSex() == RE::SEX::kFemale ? 1 : 0;

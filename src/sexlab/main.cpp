@@ -1,5 +1,7 @@
 #include "sexlab/Papyrus.h"
 #include "sexlab/Requests.h"
+#include "sexlab/Registry.h"
+#include "sexlab/Scenes.h"
 #include "sexlab/Threads.h"
 #include "sexlab/Actors.h"
 #include "sexlab/Translation.h"
@@ -31,6 +33,7 @@ namespace
         case SKSE::MessagingInterface::kDataLoaded:
             Translation::Load();
             Actors::BuildRaceKeys();
+            Scenes::BuildAsync();
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
         case SKSE::MessagingInterface::kNewGame:
@@ -46,6 +49,13 @@ namespace
     }
 }
 
+// True: this SexLabUtil.dll is Framework Unifier's adapter, not SexLab's own. Other DLLs find it with
+// GetProcAddress; SexLab's DLL doesn't export it.
+extern "C" __declspec(dllexport) bool IsAdapted()
+{
+    return true;
+}
+
 SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
 {
     InitLogger();
@@ -57,13 +67,21 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
 
     auto* serialization = SKSE::GetSerializationInterface();
     serialization->SetUniqueID('PSXL');
-    serialization->SetSaveCallback([](SKSE::SerializationInterface* a_intfc) { Requests::Save(a_intfc); });
-    serialization->SetRevertCallback([](SKSE::SerializationInterface*) { Requests::Revert(); });
+    serialization->SetSaveCallback([](SKSE::SerializationInterface* a_intfc) {
+        Requests::Save(a_intfc);
+        Registry::Save(a_intfc);
+    });
+    serialization->SetRevertCallback([](SKSE::SerializationInterface*) {
+        Requests::Revert();
+        Registry::Revert();
+    });
     serialization->SetLoadCallback([](SKSE::SerializationInterface* a_intfc) {
         std::uint32_t type, version, length;
         while (a_intfc->GetNextRecordInfo(type, version, length)) {
             if (type == 'REQS') {
                 Requests::Load(a_intfc, version, length);
+            } else if (type == 'TRAK' || type == 'HOOK' || type == 'SEXO' || type == 'STRP' || type == 'VALS') {
+                Registry::Load(a_intfc, type);
             }
         }
     });

@@ -387,5 +387,350 @@
     "OCrWerewolfRace": "Werewolves",
     "OCrWispRace": "Wisps",
     "OCrWispmotherRace": "WispMothers"
+  },
+  "interactions": {
+    "kissing": [
+      0,
+      0
+    ],
+    "frenchkissing": [
+      0,
+      0
+    ],
+    "oraltoying": [
+      1,
+      2
+    ],
+    "buttjob": [
+      3,
+      4
+    ],
+    "grindingpenis": [
+      3,
+      4
+    ],
+    "kissingfoot": [
+      5,
+      6
+    ],
+    "handjob": [
+      7,
+      8
+    ],
+    "vaginalfingering": [
+      7,
+      8
+    ],
+    "rubbingclitoris": [
+      7,
+      8
+    ],
+    "vulvalrubbing": [
+      7,
+      8
+    ],
+    "footjob": [
+      9,
+      10
+    ],
+    "grindingfoot": [
+      9,
+      10
+    ],
+    "boobjob": [
+      11,
+      12
+    ],
+    "facial": [
+      13,
+      14
+    ],
+    "penilelicking": [
+      15,
+      16
+    ],
+    "testicularlicking": [
+      15,
+      16
+    ],
+    "blowjob": [
+      17,
+      18
+    ],
+    "vulvaleating": [
+      17,
+      18
+    ],
+    "vulvallicking": [
+      17,
+      18
+    ],
+    "deepthroating": [
+      19,
+      20
+    ],
+    "vaginalsex": [
+      23,
+      24
+    ],
+    "vaginaltailsex": [
+      23,
+      24
+    ],
+    "vaginaltoying": [
+      23,
+      24
+    ],
+    "vaginalfisting": [
+      23,
+      24
+    ],
+    "analsex": [
+      25,
+      26
+    ],
+    "analtailsex": [
+      25,
+      26
+    ],
+    "analtoying": [
+      25,
+      26
+    ],
+    "analfisting": [
+      25,
+      26
+    ]
+  },
+  "nameTags": {
+    "sleeping": [
+      "sleep"
+    ],
+    "necro": [
+      "necro"
+    ],
+    "bath": [
+      "bath"
+    ]
+  },
+  "fromSexLab": {
+    "sceneTags": {
+      "aggressive": [
+        "aggressive"
+      ],
+      "forced": [
+        "aggressive"
+      ],
+      "rape": [
+        "aggressive"
+      ],
+      "dominant": [
+        "dom"
+      ],
+      "femdom": [
+        "femdom"
+      ],
+      "loving": [
+        "romantic"
+      ],
+      "doggy": [
+        "doggystyle"
+      ],
+      "doggystyle": [
+        "doggystyle"
+      ],
+      "missionary": [
+        "missionary"
+      ],
+      "cowgirl": [
+        "cowgirl"
+      ],
+      "reversecowgirl": [
+        "reversecowgirl"
+      ],
+      "spitroast": [
+        "spitroast"
+      ],
+      "69": [
+        "sixtynine"
+      ],
+      "lotus": [
+        "lotus"
+      ],
+      "spooning": [
+        "spooning"
+      ],
+      "facesitting": [
+        "facesitting"
+      ],
+      "matingpress": [
+        "matingpress"
+      ],
+      "bound": [
+        "bound"
+      ],
+      "standing": [
+        "standing"
+      ],
+      "kissing": [
+        "kiss"
+      ]
+    },
+    "actions": {
+      "vaginal": [
+        "vaginalsex",
+        1,
+        0
+      ],
+      "anal": [
+        "analsex",
+        1,
+        0
+      ],
+      "blowjob": [
+        "blowjob",
+        0,
+        1
+      ],
+      "deepthroat": [
+        "deepthroating",
+        0,
+        1
+      ],
+      "cunnilingus": [
+        "vulvaleating",
+        1,
+        0
+      ],
+      "anilingus": [
+        "rimjob",
+        1,
+        0
+      ],
+      "rimjob": [
+        "rimjob",
+        1,
+        0
+      ],
+      "boobjob": [
+        "boobjob",
+        0,
+        1
+      ],
+      "handjob": [
+        "handjob",
+        0,
+        1
+      ],
+      "footjob": [
+        "footjob",
+        0,
+        1
+      ],
+      "kissing": [
+        "kissing",
+        0,
+        1
+      ],
+      "fisting": [
+        "vaginalfisting",
+        1,
+        0
+      ],
+      "fingering": [
+        "vaginalfingering",
+        1,
+        0
+      ],
+      "tribadism": [
+        "tribbing",
+        0,
+        1
+      ],
+      "spanking": [
+        "spanking",
+        1,
+        0
+      ]
+    },
+    "actionTags": {
+      "vaginalsex": [
+        "intercourse",
+        "sexual",
+        "vaginalpenetration",
+        "vaginalstimulation"
+      ],
+      "analsex": [
+        "analpenetration",
+        "analstimulation",
+        "intercourse",
+        "sexual"
+      ],
+      "blowjob": [
+        "fellatio",
+        "oral",
+        "penilestimulation",
+        "sexual"
+      ],
+      "deepthroating": [
+        "fellatio",
+        "oral",
+        "penilestimulation",
+        "sexual"
+      ],
+      "vulvaleating": [
+        "cunnilingus",
+        "oral",
+        "sexual",
+        "vulvalstimulation"
+      ],
+      "rimjob": [
+        "analstimulation",
+        "anilingus",
+        "oral",
+        "sexual"
+      ],
+      "boobjob": [
+        "penilestimulation",
+        "sexual"
+      ],
+      "handjob": [
+        "penilestimulation",
+        "sexual"
+      ],
+      "footjob": [
+        "penilestimulation",
+        "sexual"
+      ],
+      "kissing": [
+        "romantic",
+        "sensual"
+      ],
+      "vaginalfisting": [
+        "fisting",
+        "sexual",
+        "vaginalpenetration",
+        "vaginalstimulation"
+      ],
+      "vaginalfingering": [
+        "fingering",
+        "sexual",
+        "vaginalstimulation"
+      ],
+      "tribbing": [
+        "intercourse",
+        "sexual",
+        "vulvalstimulation"
+      ],
+      "spanking": [],
+      "femalemasturbation": [
+        "sexual",
+        "vulvalstimulation"
+      ],
+      "malemasturbation": [
+        "penilestimulation",
+        "sexual"
+      ]
+    }
   }
 }

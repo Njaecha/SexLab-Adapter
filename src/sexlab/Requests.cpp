@@ -142,7 +142,7 @@ namespace Requests
     void Save(SKSE::SerializationInterface* a_intfc)
     {
         std::scoped_lock guard{ lock };
-        if (!a_intfc->OpenRecord('REQS', 2)) {
+        if (!a_intfc->OpenRecord('REQS', 3)) {
             return;
         }
         a_intfc->WriteRecordData(nextId);
@@ -155,12 +155,13 @@ namespace Requests
             WriteList(a_intfc, req.optional);
             WriteList(a_intfc, req.suppress);
             WriteList(a_intfc, req.contexts);
+            WriteString(a_intfc, req.scene);
         }
     }
 
     void Load(SKSE::SerializationInterface* a_intfc, std::uint32_t a_version, std::uint32_t)
     {
-        if (a_version != 2) {
+        if (a_version != 2 && a_version != 3) {
             return;
         }
         std::scoped_lock guard{ lock };
@@ -173,7 +174,8 @@ namespace Requests
             std::int32_t id = 0;
             Request req;
             if (!a_intfc->ReadRecordData(id) || !a_intfc->ReadRecordData(req.actorCount) || !a_intfc->ReadRecordData(req.requireAll) ||
-                !ReadList(a_intfc, req.tags) || !ReadList(a_intfc, req.optional) || !ReadList(a_intfc, req.suppress) || !ReadList(a_intfc, req.contexts)) {
+                !ReadList(a_intfc, req.tags) || !ReadList(a_intfc, req.optional) || !ReadList(a_intfc, req.suppress) || !ReadList(a_intfc, req.contexts) ||
+                (a_version >= 3 && !ReadString(a_intfc, req.scene))) {
                 logger::error("Requests: co-save read failed at {}", i);
                 return;
             }

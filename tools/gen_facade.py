@@ -3,7 +3,8 @@ import json
 import re
 from pathlib import Path
 
-from facade_overrides import EXTENDS, FUNCTIONS, PROPERTIES, EXTRA
+from safe_find import transform_block
+from facade_overrides import EXTENDS, FUNCTIONS, PROPERTIES, EXTRA, INERT
 
 CLASSIC_SCRIPTS = [
     "SexLabFramework", "SexLabUtil", "sslActorAlias", "sslActorLibrary", "sslActorStats",
@@ -157,7 +158,7 @@ def emit(script):
             header += " Global"
         out.append(header)
         if key in FUNCTIONS:
-            out += ["\t" + l for l in FUNCTIONS[key]]
+            out += ["\t" + l for l in transform_block([header] + FUNCTIONS[key])[1:]]
         else:
             body = neutral(f["return"])
             if body:
@@ -166,6 +167,29 @@ def emit(script):
     if name in EXTRA:
         out += EXTRA[name]
     return "\r\n".join(out) + "\r\n"
+
+
+def write_coverage(contract, path):
+    known = {k.lower() for k in FUNCTIONS} | {k.lower() for k in INERT}
+    rows, missing, total, done = [], [], 0, 0
+    for name in sorted(contract):
+        fns = contract[name]["functions"]
+        if not fns:
+            continue
+        open_ = [f["name"] for f in fns if f"{name}.{f['name']}".lower() not in known]
+        total += len(fns)
+        done += len(fns) - len(open_)
+        rows.append(f"| {name} | {len(fns) - len(open_)} / {len(fns)} |")
+        if open_:
+            missing.append(f"- {name}: " + ", ".join(open_))
+    stale = sorted(k for k in list(FUNCTIONS) + list(INERT)
+                   if k.split(".")[0] in contract and k.split(".")[1].lower() not in {f["name"].lower() for f in contract[k.split(".")[0]]["functions"]}
+                   and k.split(".")[1].lower() not in {p["name"].lower() for p in contract[k.split(".")[0]]["properties"]})
+    text = [f"# API coverage: {done} / {total}", "", "| Script | Covered |", "|---|---|", *rows, "", "## Open", "", *missing]
+    if stale:
+        text += ["", "## Overrides with no matching function", "", *[f"- {k}" for k in stale]]
+    path.write_text("\n".join(text) + "\n", encoding="utf-8")
+    print(f"coverage {done} / {total}" + (f"; {len(stale)} stale override(s)" if stale else ""))
 
 
 def main():
@@ -196,6 +220,7 @@ def main():
     for name, s in contract.items():
         (out_dir / f"{name}.psc").write_text(emit(s), encoding="ascii", errors="replace", newline="")
     Path(a.contract).write_text(json.dumps(contract, indent=1), encoding="utf-8")
+    write_coverage(contract, Path(a.contract).with_name("coverage.md"))
     print(f"{len(contract)} scripts, {sum(len(s['functions']) for s in contract.values())} functions")
 
 

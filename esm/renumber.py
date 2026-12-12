@@ -19,7 +19,7 @@ def editor_id(data, start, end):
     return None
 
 
-def main(src, targets_path, dst):
+def main(src, targets_path, dst, esm=True):
     targets = {k: int(v, 16) for k, v in json.load(open(targets_path)).items()}
     data = bytearray(open(src, "rb").read())
     if data[:4] != b"TES4":
@@ -61,7 +61,8 @@ def main(src, targets_path, dst):
                 struct.pack_into("<I", data, off, remap[v])
                 refs += 1
 
-    struct.pack_into("<I", data, 8, struct.unpack_from("<I", data, 8)[0] | 0x1)
+    if esm:
+        struct.pack_into("<I", data, 8, struct.unpack_from("<I", data, 8)[0] | 0x1)
     for sig, off, size in subrecords(data, 24, 24 + tes4_size):
         if sig == b"HEDR":
             struct.pack_into("<I", data, off + 8, max(targets.values()) + 1)
@@ -71,4 +72,4 @@ def main(src, targets_path, dst):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], sys.argv[3])
+    main(sys.argv[1], sys.argv[2], sys.argv[3], "--esp" not in sys.argv[4:])

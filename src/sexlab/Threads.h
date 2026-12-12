@@ -49,4 +49,11 @@ namespace Threads
     bool IsActorActive(RE::Actor* a_actor);
     RE::TESQuest* GetQuest(std::int32_t a_tid);
     std::int32_t IdOf(const RE::TESQuest* a_quest);
+    void SetVar(std::int32_t a_tid, std::string_view a_key, std::string_view a_value);
+    std::string GetVar(std::int32_t a_tid, std::string_view a_key);
+    std::vector<std::int32_t> Interactions(std::int32_t a_tid, RE::Actor* a_actor);
+    void BuilderSetVictim(std::int32_t a_tid, RE::Actor* a_actor);
+    void RemoveHooks(std::int32_t a_tid, std::string_view a_hooks);
+    std::string FurnitureType(RE::TESObjectREFR* a_ref);
+    bool FurnitureIsA(RE::TESObjectREFR* a_ref, std::string_view a_type);
 }

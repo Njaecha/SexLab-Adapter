@@ -3,6 +3,7 @@
 #include "PluginInterface/Graph/Node.h"
 
 #include <nlohmann/json.hpp>
+#include <set>
 
 namespace Translation
 {
@@ -21,6 +22,8 @@ namespace Translation
         std::vector<std::string> aggressionSceneTags;
         std::string alwaysBlacklist;
         std::unordered_map<std::string, std::string> raceKeys;
+        std::unordered_map<std::string, std::pair<std::int32_t, std::int32_t>> interactions;
+        std::unordered_map<std::string, std::vector<std::string>> nameTags;
 
         std::unordered_set<std::string> warned;
         std::mutex warnLock;
@@ -148,11 +151,49 @@ namespace Translation
                     raceKeys[Lower(keyword)] = key.get<std::string>();
                 }
             }
+            if (const auto it = root.find("nameTags"); it != root.end()) {
+                for (const auto& [tag, hints] : it->items()) {
+                    auto& list = nameTags[Lower(tag)];
+                    for (const auto& hint : hints) {
+                        list.push_back(Lower(hint.get<std::string>()));
+                    }
+                }
+            }
+            if (const auto it = root.find("interactions"); it != root.end()) {
+                for (const auto& [action, types] : it->items()) {
+                    interactions[Lower(action)] = { types.at(0).get<std::int32_t>(), types.at(1).get<std::int32_t>() };
+                }
+            }
             logger::info("Translation: {} actions, {} scene tags, {} actor tags, aggression scene tags '{}'",
                 ostimActionToSL.size(), ostimSceneTagToSL.size(), ostimActorTagToSL.size(), Join(aggressionSceneTags));
         } catch (const std::exception& e) {
             logger::error("Translation: failed to parse {}: {}", kPath, e.what());
         }
+    }
+
+    std::optional<std::pair<std::int32_t, std::int32_t>> InteractionFor(std::string_view a_action)
+    {
+        const auto it = interactions.find(Lower(a_action));
+        if (it == interactions.end()) {
+            return std::nullopt;
+        }
+        return it->second;
+    }
+
+    const std::vector<std::string>& NameHintsFor(std::string_view a_tag)
+    {
+        static const std::vector<std::string> none;
+        const auto it = nameTags.find(Lower(a_tag));
+        return it != nameTags.end() ? it->second : none;
+    }
+
+    std::vector<std::string> AllRaceKeys()
+    {
+        std::set<std::string> keys;
+        for (const auto& [keyword, key] : raceKeys) {
+            keys.insert(key);
+        }
+        return { keys.begin(), keys.end() };
     }
 
     std::string RaceKeyFor(std::string_view a_keyword)
@@ -174,6 +215,28 @@ namespace Translation
         }
         const auto wanted = Lower(a_slTag);
         return std::any_of(it->second.begin(), it->second.end(), [&](const std::string& t) { return Lower(t) == wanted; });
+    }
+
+    std::vector<std::string> SLTagsFromIds(const std::vector<std::string>& a_actions, const std::vector<std::string>& a_sceneTags, const std::vector<std::string>& a_actorTags)
+    {
+        std::vector<std::string> out;
+        const auto add = [&](const Map& a_map, const std::string& a_id) {
+            if (const auto it = a_map.find(Lower(a_id)); it != a_map.end()) {
+                Append(out, it->second);
+            }
+        };
+        for (const auto& id : a_actions) {
+            add(ostimActionToSL, id);
+        }
+        for (const auto& id : a_sceneTags) {
+            add(ostimSceneTagToSL, id);
+        }
+        for (const auto& id : a_actorTags) {
+            add(ostimActorTagToSL, id);
+        }
+        std::unordered_set<std::string> seen;
+        std::erase_if(out, [&](const std::string& s) { return !seen.insert(Lower(s)).second; });
+        return out;
     }
 
     std::vector<std::string> SLTags(OStim::Node* a_node)

@@ -5381,5 +5381,53 @@
     }
    }
   ]
+ },
+ {
+  "record_type": "Quest",
+  "editorid": "SexLabQuestAnimations",
+  "ops": [
+   {
+    "field_path": "Name",
+    "value": "SexLab Animations"
+   },
+   {
+    "field_path": "Flags",
+    "value": "StartGameEnabled"
+   },
+   {
+    "field_path": "VirtualMachineAdapter.Scripts",
+    "op": "Add",
+    "compose": {
+     "type": "ScriptEntry",
+     "fields": {
+      "Name": "sslAnimationSlots"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "record_type": "Quest",
+  "editorid": "SexLabQuestCreatureAnimations",
+  "ops": [
+   {
+    "field_path": "Name",
+    "value": "SexLab Creature Animations"
+   },
+   {
+    "field_path": "Flags",
+    "value": "StartGameEnabled"
+   },
+   {
+    "field_path": "VirtualMachineAdapter.Scripts",
+    "op": "Add",
+    "compose": {
+     "type": "ScriptEntry",
+     "fields": {
+      "Name": "sslCreatureAnimationSlots"
+     }
+    }
+   }
+  ]
  }
 ]

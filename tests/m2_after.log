@@ -1,0 +1,20 @@
+
+[start] running at frame 10969 
+SexLabFramework.GetController -> {"editorId":"SexLabThread00","formId":"0x15061EEF","formType":"77","name":"SexLab Thread 00","scriptType":"sslThreadController"}
+OActor.GetThreadID -> 0
+--- AdvanceStage ---
+OThread.GetScene -> "LLBillyyLesbianCunnilingus2Standing-3"
+sslThreadController.AdvanceStage -> 
+OThread.GetScene -> "LLBillyyLesbianCunnilingus5Missionary-3"
+RESULT AdvanceStage changed scene: True
+sslThreadController.AdvanceStage -> 
+OThread.GetScene -> "LLBillyyLesbianCunnilingus5Missionary-3"
+--- stop ---
+OThread.Stop -> 
+--- controllers after end ---
+SexLabFramework.GetPlayerController -> {"none":true}
+SexLabFramework.GetController -> {"editorId":"SexLabThread00","formId":"0x15061EEF","formType":"77","name":"SexLab Thread 00","scriptType":"sslThreadController"}
+SexLabInterface.ThreadBusy -> false
+sslThreadController.HasActor -> true
+SexLabFramework.IsActorActive -> false
+done

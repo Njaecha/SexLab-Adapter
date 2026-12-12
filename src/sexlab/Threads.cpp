@@ -5,6 +5,8 @@
 
 #include "PluginInterface/InterfaceExchangeMessage.h"
 #include "PluginInterface/Threading/ThreadInterface.h"
+#include "PluginInterface/Furniture/FurnitureInterface.h"
+#include "sexlab/Scenes.h"
 
 namespace Threads
 {
@@ -37,6 +39,7 @@ namespace Threads
             std::unordered_map<RE::FormID, std::int32_t> orgasms;
             std::int32_t aggressorMin{ 0 };
             std::int32_t aggressorMax{ 0 };
+            std::unordered_map<std::string, std::string> vars;
 
             bool reserved{ false };
             std::chrono::steady_clock::time_point reservedUntil;
@@ -102,6 +105,9 @@ namespace Threads
         std::array<Slot, kSlots> slots;
         std::int32_t nextSerial{ 1 };
         OStim::ThreadInterface* ostim{ nullptr };
+        OStim::FurnitureInterface* furniture{ nullptr };
+
+        RE::TESObjectREFR* NearestFurniture(RE::Actor* a_center, const std::string& a_type);
 
         template <class... Args>
         void CallGlobal(const char* a_function, Args... a_args)
@@ -276,6 +282,11 @@ namespace Threads
             logger::critical("OStim thread interface unavailable");
             return false;
         }
+        furniture = static_cast<OStim::FurnitureInterface*>(msg.interfaceMap->queryInterface(OStim::FurnitureInterface::NAME));
+        if (furniture && furniture->getVersion() < 0x07050010) {
+            logger::warn("OStim furniture interface {:X} is too old for bed lookups", furniture->getVersion());
+            furniture = nullptr;
+        }
         ostim->registerNodeChangedListener(&nodeListener);
         ostim->registerClimaxListener(&climaxListener);
         ostim->registerThreadStopListener(&stopListener);
@@ -292,6 +303,7 @@ namespace Threads
                 slot.reserved = true;
                 slot.reservedUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<std::int64_t>((std::max)(a_timeout, 1.0f) * 1000.0f));
                 slot.ResetBuilder();
+                slot.vars.clear();
                 return i;
             }
         }
@@ -427,6 +439,9 @@ namespace Threads
                 }
             }
             if (tid >= 0) {
+                if (!slots[tid].reserved) {
+                    slots[tid].vars.clear();
+                }
                 slots[tid].active = true;
                 slots[tid].reserved = false;
                 slots[tid].ostimId = -1;
@@ -459,12 +474,20 @@ namespace Threads
                 builder->setDominantActors(static_cast<std::uint32_t>(dominants.size()), dominants.data());
             }
         }
-        if (!a_allowBed) {
+        RE::TESObjectREFR* furnitureRef = nullptr;
+        if (a_allowBed) {
+            if (const auto chosen = Scenes::Get(a_scene); chosen && !chosen->furniture.empty()) {
+                furnitureRef = NearestFurniture(a_actors.front(), chosen->furniture);
+            }
+        }
+        if (furnitureRef) {
+            builder->setFurniture(furnitureRef);
+        } else {
             builder->noFurniture();
         }
         const std::string scene{ a_scene };
         if (!builder->setStartingNodeSafe(scene.c_str())) {
-            logger::error("StartThread: OStim rejected scene {}", scene);
+            logger::info("StartThread: OStim rejected scene {}", scene);
             builder->cancel();
             release();
             return -1;
@@ -848,5 +871,143 @@ namespace Threads
             }
         }
         return -1;
+    }
+
+    void SetVar(std::int32_t a_tid, std::string_view a_key, std::string_view a_value)
+    {
+        if (!Valid(a_tid)) {
+            return;
+        }
+        std::scoped_lock guard{ lock };
+        if (a_value.empty()) {
+            slots[a_tid].vars.erase(std::string{ a_key });
+        } else {
+            slots[a_tid].vars[std::string{ a_key }] = a_value;
+        }
+    }
+
+    std::string GetVar(std::int32_t a_tid, std::string_view a_key)
+    {
+        if (!Valid(a_tid)) {
+            return {};
+        }
+        std::scoped_lock guard{ lock };
+        const auto it = slots[a_tid].vars.find(std::string{ a_key });
+        return it != slots[a_tid].vars.end() ? it->second : std::string{};
+    }
+
+    std::vector<std::int32_t> Interactions(std::int32_t a_tid, RE::Actor* a_actor)
+    {
+        std::vector<std::int32_t> out;
+        if (!Valid(a_tid) || !a_actor || !ostim) {
+            return out;
+        }
+        std::int32_t ostimId = -1;
+        std::int32_t index = -1;
+        {
+            std::scoped_lock guard{ lock };
+            const auto& slot = slots[a_tid];
+            if (!slot.active) {
+                return out;
+            }
+            ostimId = slot.ostimId;
+            for (std::size_t i = 0; i < slot.ostimActors.size(); ++i) {
+                if (slot.ostimActors[i].get().get() == a_actor) {
+                    index = static_cast<std::int32_t>(i);
+                }
+            }
+        }
+        auto* thread = ostimId >= 0 ? ostim->getThread(ostimId) : nullptr;
+        auto* node = thread ? thread->getCurrentNode() : nullptr;
+        if (!node || index < 0) {
+            return out;
+        }
+        for (std::uint32_t i = 0; i < node->getActionCount(); ++i) {
+            auto* action = node->getAction(i);
+            auto* type = action ? action->getType() : nullptr;
+            const char* id = type ? type->getActionID() : nullptr;
+            const auto mapped = id ? Translation::InteractionFor(id) : std::nullopt;
+            if (!mapped) {
+                continue;
+            }
+            const auto actor = action->getActor(OStim::Role::ACTOR);
+            const auto target = action->getActor(OStim::Role::TARGET);
+            if (actor == index) {
+                out.push_back(mapped->first);
+                out.push_back(target);
+            }
+            if (target == index && target != actor) {
+                out.push_back(mapped->second);
+                out.push_back(actor);
+            }
+        }
+        return out;
+    }
+
+    void BuilderSetVictim(std::int32_t a_tid, RE::Actor* a_actor)
+    {
+        if (!Valid(a_tid)) {
+            return;
+        }
+        std::scoped_lock guard{ lock };
+        slots[a_tid].pendingVictim = a_actor ? a_actor->GetHandle() : RE::ActorHandle{};
+    }
+
+    void RemoveHooks(std::int32_t a_tid, std::string_view a_hooks)
+    {
+        if (!Valid(a_tid)) {
+            return;
+        }
+        const auto remove = SplitHooks(a_hooks);
+        std::scoped_lock guard{ lock };
+        auto& slot = slots[a_tid];
+        for (auto* list : { &slot.hooks, &slot.pendingHooks }) {
+            std::erase_if(*list, [&](const std::string& h) { return std::find(remove.begin(), remove.end(), h) != remove.end(); });
+        }
+    }
+
+    std::string FurnitureType(RE::TESObjectREFR* a_ref)
+    {
+        if (!furniture || !a_ref) {
+            return {};
+        }
+        auto* type = furniture->getType(static_cast<void*>(a_ref));
+        const char* id = type ? type->getID() : nullptr;
+        return id ? std::string{ id } : std::string{};
+    }
+
+    bool FurnitureIsA(RE::TESObjectREFR* a_ref, std::string_view a_type)
+    {
+        if (!furniture || !a_ref) {
+            return false;
+        }
+        auto* type = furniture->getType(static_cast<void*>(a_ref));
+        const std::string wanted{ a_type };
+        return type && (wanted == type->getID() || type->isChildOf(wanted.c_str()));
+    }
+
+    namespace
+    {
+        RE::TESObjectREFR* NearestFurniture(RE::Actor* a_center, const std::string& a_type)
+        {
+            auto* tes = RE::TES::GetSingleton();
+            if (!a_center || !tes || !furniture) {
+                return nullptr;
+            }
+            RE::TESObjectREFR* best = nullptr;
+            float bestDistance = 0.0f;
+            const auto origin = a_center->GetPosition();
+            tes->ForEachReferenceInRange(a_center, 1500.0f, [&](RE::TESObjectREFR* a_ref) {
+                if (a_ref && a_ref->GetBaseObject() && a_ref->GetBaseObject()->Is(RE::FormType::Furniture) && !a_ref->IsDisabled() && FurnitureIsA(a_ref, a_type)) {
+                    const auto distance = a_ref->GetPosition().GetDistance(origin);
+                    if (!best || distance < bestDistance) {
+                        best = a_ref;
+                        bestDistance = distance;
+                    }
+                }
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+            return best;
+        }
     }
 }

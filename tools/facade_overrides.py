@@ -15,9 +15,9 @@ FUNCTIONS = {
     "SexLabUtil.SexLabIsReady": ["SexLabFramework api = GetAPI()", "Return api != None && api.Enabled"],
     "SexLabFramework.GetVersion": ["Return SexLabUtil.GetVersion()"],
     "SexLabFramework.GetStringVer": ["Return SexLabUtil.GetStringVer()"],
-    "SexLabFramework.GetAnimationsByTags": ["Return SexLabInterface.Requested(ActorCount, Tags, TagSuppress, RequireAll)"],
-    "SexLabFramework.GetAnimationsByTag": ['Return SexLabInterface.Requested(ActorCount, Tag1 + "," + Tag2 + "," + Tag3, TagSuppress, RequireAll)'],
-    "SexLabFramework.StartSex": ["Return SexLabInterface.Start(Positions, SexLabInterface.RequestOf(Anims), Victim, AllowBed, Hook)"],
+    "SexLabFramework.GetAnimationsByTags": ['Return SexLabInterface.FindAnims(ActorCount, Tags, TagSuppress, RequireAll, "", -1, -1, 0)'],
+    "SexLabFramework.GetAnimationsByTag": ['Return SexLabInterface.FindAnims(ActorCount, sslUtility.MakeArgs(",", Tag1, Tag2, Tag3), TagSuppress, RequireAll, "", -1, -1, 0)'],
+    "SexLabFramework.StartSex": ["Return SexLabInterface.Start(Positions, SexLabInterface.RequestOf(Anims), Victim, AllowBed, Hook, -1, SexLabInterface.ScenesOf(Anims))"],
     "SexLabFramework.QuickStart": [
         "Actor[] positions = SexLabInterface.ActorArray(Actor1, Actor2, Actor3, Actor4, Actor5)",
         'sslBaseAnimation[] anims = SexLabInterface.Requested(positions.Length, AnimationTags, "", False)',
@@ -35,10 +35,19 @@ FUNCTIONS = {
     "sslThreadModel.IsVictim": ["Return ActorRef && SexLabInterface.ThreadVictim(tid) == ActorRef"],
     "sslThreadModel.ActorAlias": [
         "Int index = SexLabInterface.ThreadActors(tid).Find(ActorRef)",
+        "If index < 0 && !SexLabInterface.ThreadRunning(tid)",
+        "\tindex = SexLabInterface.BuilderActors(tid).Find(ActorRef)",
+        "EndIf",
         "If index < 0 || index > 4",
         "\tReturn None",
         "EndIf",
         "Return (Self as Quest).GetAlias(index + 1) as sslActorAlias",
+    ],
+    "sslThreadModel.PositionAlias": [
+        "If Position < 0 || Position > 4 || Position >= SexLabInterface.ThreadActors(tid).Length",
+        "\tReturn None",
+        "EndIf",
+        "Return (Self as Quest).GetAlias(Position + 1) as sslActorAlias",
     ],
     "sslThreadModel.GetEnjoyment": ["Return OActor.GetExcitement(ActorRef) as Int"],
     "sslThreadController.Get_minimum_aggressor_orgasm_Count": ["Return SexLabInterface.AggressorOrgasms(tid, False)"],
@@ -104,21 +113,32 @@ FUNCTIONS = {
         "EndWhile",
         "Return True",
     ],
-    "sslThreadModel.SetAnimations": ["SexLabInterface.BuilderSetRequest(tid, SexLabInterface.RequestOf(AnimationList), False)"],
-    "sslThreadModel.SetForcedAnimations": ["SexLabInterface.BuilderSetRequest(tid, SexLabInterface.RequestOf(AnimationList), False)"],
+    "sslThreadModel.SetAnimations": ["SexLabInterface.BuilderSetRequest(tid, SexLabInterface.RequestOf(AnimationList), False)", 'SexLabInterface.ThreadSetVar(tid, "scenes", SexLabInterface.ScenesOf(AnimationList))'],
+    "sslThreadModel.SetForcedAnimations": ["SexLabInterface.BuilderSetRequest(tid, SexLabInterface.RequestOf(AnimationList), False)", 'SexLabInterface.ThreadSetVar(tid, "scenes", SexLabInterface.ScenesOf(AnimationList))'],
     "sslThreadModel.AddAnimation": [
         "If AddAnimation",
         "\tSexLabInterface.BuilderSetRequest(tid, AddAnimation.RequestID, !ForceTo)",
+        '\tSexLabInterface.ThreadSetVar(tid, "scenes", SexLabInterface.CsvAdd(SexLabInterface.ThreadGetVar(tid, "scenes"), SexLabInterface.ProxyScene(AddAnimation.RequestID)))',
         "EndIf",
     ],
     "sslThreadModel.SetHook": ["SexLabInterface.BuilderAddHooks(tid, AddHooks)"],
     "sslThreadModel.DisableBedUse": ["SexLabInterface.BuilderSetAllowBed(tid, !disabling)"],
     "sslThreadModel.SetBedding": ["SexLabInterface.BuilderSetAllowBed(tid, flag >= 0)"],
-    "sslThreadModel.Initialize": ["SexLabInterface.BuilderReset(tid)"],
+    "sslThreadModel.Initialize": [
+        "SexLabInterface.BuilderReset(tid)",
+        "Int i = 1",
+        "While i <= 5",
+        "\tsslActorAlias slot = (Self as Quest).GetAlias(i) as sslActorAlias",
+        "\tIf slot",
+        "\t\tslot.Initialize()",
+        "\tEndIf",
+        "\ti += 1",
+        "EndWhile",
+    ],
     "sslThreadController.Initialize": ["Parent.Initialize()"],
     "sslThreadModel.StartThread": [
         "Int threadId = tid",
-        "Int started = SexLabInterface.Start(SexLabInterface.BuilderActors(threadId), SexLabInterface.BuilderRequest(threadId), SexLabInterface.BuilderVictim(threadId), SexLabInterface.BuilderAllowBed(threadId), SexLabInterface.BuilderHooks(threadId), threadId)",
+        'Int started = SexLabInterface.Start(SexLabInterface.BuilderActors(threadId), SexLabInterface.BuilderRequest(threadId), SexLabInterface.BuilderVictim(threadId), SexLabInterface.BuilderAllowBed(threadId), SexLabInterface.BuilderHooks(threadId), threadId, SexLabInterface.ThreadGetVar(threadId, "scenes"))',
         "If started < 0",
         "\tReturn None",
         "EndIf",
@@ -149,7 +169,7 @@ FUNCTIONS = {
     "sslThreadController.AdvanceStage": ["SexLabInterface.AdvanceScene(tid, backwards)"],
     "sslThreadModel.HasActor": ["Return ActorRef && SexLabInterface.ThreadActors(tid).Find(ActorRef) >= 0"],
     "SexLabThread.HasActor": [f"Return akActor && SexLabInterface.ThreadActors({THREAD}).Find(akActor) >= 0"],
-    "sslThreadModel.HasTag": ["Return SexLabInterface.ThreadHasTag(tid, Tag)"],
+    "sslThreadModel.HasTag": ['Return SexLabInterface.ThreadHasTag(tid, Tag) || SexLabInterface.CsvHas(SexLabInterface.ThreadGetVar(tid, "xtags"), Tag)'],
     "sslThreadModel.GetTags": ["Return SexLabInterface.ThreadTags(tid)"],
     "sslThreadModel.CheckTags": ["Return SexLabInterface.CheckTagList(SexLabInterface.ThreadTags(tid), CheckTags, RequireAll, Suppress)"],
     "SexLabThread.IsConsent": [f"Return !SexLabInterface.ThreadIsAggressive({THREAD})"],
@@ -161,23 +181,25 @@ FUNCTIONS = {
     "sslBaseObject.GetTags": [
         "sslBaseAnimation anim = Self as sslBaseAnimation",
         "If anim",
-        "\tReturn SexLabInterface.ProxyTags(anim.RequestID)",
+        "\tReturn sslUtility.MergeStringArray(FUTags, SexLabInterface.ProxyTags(anim.RequestID))",
         "EndIf",
-        "Return None",
+        "Return FUTags",
     ],
     "sslBaseObject.HasTag": [
+        "If FUTags && FUTags.Find(Tag) >= 0",
+        "\tReturn True",
+        "EndIf",
         "sslBaseAnimation anim = Self as sslBaseAnimation",
         "Return anim && SexLabInterface.ProxyHasTag(anim.RequestID, Tag)",
     ],
     "sslBaseObject.CheckTags": [
-        "sslBaseAnimation anim = Self as sslBaseAnimation",
-        "If !anim",
-        "\tReturn False",
-        "EndIf",
-        "Return SexLabInterface.CheckTagList(SexLabInterface.ProxyTags(anim.RequestID), CheckTags, RequireAll, Suppress)",
+        "Return SexLabInterface.CheckTagList(GetTags(), CheckTags, RequireAll, Suppress)",
     ],
     "sslThreadModel.SendThreadEvent": [
         "Int threadId = SexLabInterface.ThreadIdOf(Self as Quest)",
+        'If sslSystemConfig.GetSettingBool("debug")',
+        '\tDebug.Trace("[FrameworkUnifier] Thread " + threadId + " sent " + HookEvent + " hooks=" + SexLabInterface.JoinStrings(SexLabInterface.ThreadHooks(threadId)))',
+        "EndIf",
         "SetupThreadEvent(HookEvent)",
         "String[] hooks = SexLabInterface.ThreadHooks(threadId)",
         "Int i = hooks.Length",
@@ -217,12 +239,18 @@ PROPERTIES = {
     "SexLabFramework.Enabled": ["Return True"],
     "SexLabFramework.AnimatingFaction": ['Return Game.GetFormFromFile(0x00E50F, "SexLab.esm") as Faction'],
     "SexLabFramework.PlayerRef": ["Return Game.GetPlayer()"],
+    "SexLabFramework.CreatureSlots": ['Return Game.GetFormFromFile(0x0664FB, "SexLab.esm") as sslCreatureAnimationSlots'],
+    "sslSystemLibrary.CreatureSlots": ['Return Game.GetFormFromFile(0x0664FB, "SexLab.esm") as sslCreatureAnimationSlots'],
 }
 for prop, script in LIBRARIES.items():
     PROPERTIES[f"SexLabFramework.{prop}"] = [f"Return (Self as Quest) as {script}"]
+    if prop != "Factory":
+        PROPERTIES[f"sslSystemLibrary.{prop}"] = [f"Return {API} as {script}"]
 
 PROPERTIES.update({
     "sslThreadModel.tid": [f"Return {THREAD}"],
+    "sslActorAlias.ActorRef": ["Return GetActorReference()"],
+    "sslActorAlias.Position": [f"Return SexLabInterface.ThreadActors({ALIAS_THREAD}).Find(GetActorReference())"],
     "sslThreadModel.Stage": ["Return SexLabInterface.ThreadStage(tid)"],
     "sslThreadModel.IsLocked": ["Return SexLabInterface.ThreadBusy(tid)"],
     "sslBaseAnimation.StageCount": ["Return SexLabInterface.ProxyStageCount(RequestID)"],
@@ -234,6 +262,9 @@ PROPERTIES.update({
     "sslThreadModel.Animation": ["Return SexLabInterface.ThreadAnimation(tid)"],
     "sslThreadModel.StartingAnimation": ["Return SexLabInterface.ThreadAnimation(tid)"],
     "sslBaseObject.Name": [
+        'If FUName != ""',
+        "\tReturn FUName",
+        "EndIf",
         "sslBaseAnimation anim = Self as sslBaseAnimation",
         "If anim",
         "\tReturn SexLabInterface.ProxyName(anim.RequestID)",
@@ -244,8 +275,36 @@ PROPERTIES.update({
 
 
 EXTRA = {
+    "sslBaseObject": [
+        "String Property FUName Auto Hidden",
+        "String[] Property FUTags Auto Hidden",
+        "",
+    ],
     "sslBaseAnimation": [
         "Int Property RequestID Auto Hidden",
         "",
     ],
 }
+
+import api_helpers
+import api_threads
+import api_framework
+import api_actors
+import api_registry
+import api_stats
+import api_media
+
+api_threads.finish(__import__("pathlib").Path(__file__).resolve().parent.parent / "contract" / "sexlab.json", FUNCTIONS)
+
+api_framework.finish(__import__("pathlib").Path(__file__).resolve().parent.parent / "contract" / "sexlab.json", FUNCTIONS, set())
+
+INERT = set()
+for _area in (api_helpers, api_threads, api_framework, api_actors, api_registry, api_stats, api_media):
+    _clash = {k.lower() for k in _area.FUNCTIONS} & {k.lower() for k in FUNCTIONS}
+    if _clash:
+        raise SystemExit(f"override defined twice: {sorted(_clash)}")
+    FUNCTIONS.update(_area.FUNCTIONS)
+    INERT |= _area.INERT
+    PROPERTIES.update(getattr(_area, "PROPERTIES", {}))
+    for _script, _lines in getattr(_area, "EXTRA", {}).items():
+        EXTRA[_script] = EXTRA.get(_script, []) + _lines

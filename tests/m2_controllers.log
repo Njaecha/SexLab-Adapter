@@ -1,0 +1,56 @@
+
+[start] running at frame 6081 
+ObjectReference.GetParentCell -> {"editorId":"HelgenKeep01","formId":"0x0005DE24","formType":"60","name":"Helgen Keep","scriptType":"Cell"}
+coc BanneredMare
+[after coc] running at frame 6688 
+--- race keys ---
+race NordRace
+sslCreatureAnimationSlots.GetRaceKey -> ""
+race TrollRace
+sslCreatureAnimationSlots.GetRaceKey -> "Trolls"
+race WolfRace
+sslCreatureAnimationSlots.GetRaceKey -> "Canines"
+race DLC2RieklingRace
+sslCreatureAnimationSlots.GetRaceKey -> "Rieklings"
+race HorseRace
+sslCreatureAnimationSlots.GetRaceKey -> "Horses"
+race DogRace
+sslCreatureAnimationSlots.GetRaceKey -> "Canines"
+--- FindAvailableActor ---
+SexLabFramework.FindAvailableActor -> {"editorId":"","formId":"0x000D7505","formType":"62","scriptType":"WIDeadBodyCleanupScript"}
+SexLabFramework.FindAvailableActor -> {"editorId":"","formId":"0x0001A671","formType":"62","scriptType":"WIDeadBodyCleanupScript"}
+SexLabFramework.FindAvailableActor -> {"editorId":"","formId":"0x0001A699","formType":"62","scriptType":"WIDeadBodyCleanupScript"}
+Actor.GetDisplayName -> "Saadia"
+OSafeThread.CalmActor -> 
+--- controllers before start ---
+SexLabFramework.GetPlayerController -> {"none":true}
+SexLabFramework.GetActorController -> {"none":true}
+--- QuickStart with an unknown tag (fallback pass) ---
+SexLabFramework.QuickStart -> {"editorId":"SexLabThread00","formId":"0x15061EEF","formType":"77","name":"SexLab Thread 00","scriptType":"sslThreadController"}
+SexLabInterface.ThreadIdOf -> 0
+--- controllers during scene ---
+SexLabFramework.GetPlayerController -> {"editorId":"SexLabThread00","formId":"0x15061EEF","formType":"77","name":"SexLab Thread 00","scriptType":"sslThreadController"}
+SexLabFramework.GetActorController -> {"editorId":"SexLabThread00","formId":"0x15061EEF","formType":"77","name":"SexLab Thread 00","scriptType":"sslThreadController"}
+SexLabFramework.GetController -> {"editorId":"SexLabThread00","formId":"0x15061EEF","formType":"77","name":"SexLab Thread 00","scriptType":"sslThreadController"}
+SexLabInterface.ThreadBusy -> true
+sslThreadController.HasActor -> true
+sslThreadController.HasActor -> true
+SexLabFramework.FindAvailableActor -> {"editorId":"","formId":"0x00091918","formType":"62","scriptType":"WIDeadBodyCleanupScript"}
+--- AdvanceStage ---
+OActor.GetThreadID -> -1
+OThread.GetScene -> ""
+sslThreadController.AdvanceStage -> 
+OThread.GetScene FAILED The remote server returned an error: (504) Gateway Timeout.
+RESULT AdvanceStage changed scene: True
+sslThreadController.AdvanceStage FAILED The remote server returned an error: (504) Gateway Timeout.
+OThread.GetScene FAILED The remote server returned an error: (504) Gateway Timeout.
+--- stop ---
+OThread.Stop FAILED The remote server returned an error: (504) Gateway Timeout.
+--- controllers after end ---
+SexLabFramework.GetPlayerController FAILED The remote server returned an error: (504) Gateway Timeout.
+SexLabFramework.GetController -> {"editorId":"SexLabThread00","formId":"0x15061EEF","formType":"77","name":"SexLab Thread 00","scriptType":"sslThreadController"}
+SexLabInterface.ThreadBusy -> true
+sslThreadController.HasActor -> true
+SexLabFramework.IsActorActive -> false
+--- Papyrus log errors mentioning SexLab/SOS ---
+done

@@ -10,6 +10,7 @@ namespace Requests
         std::vector<std::string> suppress;
         std::vector<std::string> contexts;
         bool requireAll{ true };
+        std::string scene;
 
         bool HasContext(std::string_view a_context) const;
     };
