@@ -1,5 +1,6 @@
 #include "sexlab/Threads.h"
 
+#include "sexlab/Calm.h"
 #include "sexlab/Requests.h"
 #include "sexlab/Translation.h"
 
@@ -151,6 +152,7 @@ namespace Threads
                 return;
             }
             logger::info("Thread {}: OStim thread {} stopped", tid, a_ostimId);
+            Calm::OnSceneEnd(tid);
             if (auto* quest = GetQuest(tid)) {
                 CallGlobal("OnThreadEnd", quest, RE::BSFixedString{ endEvent });
             }

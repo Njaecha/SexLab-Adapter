@@ -1,3 +1,5 @@
+#include "common/Arousal.h"
+#include "sexlab/Calm.h"
 #include "sexlab/Papyrus.h"
 #include "sexlab/Requests.h"
 #include "sexlab/Registry.h"
@@ -28,7 +30,9 @@ namespace
     {
         switch (a_msg->type) {
         case SKSE::MessagingInterface::kPostLoad:
-            Threads::Init();
+            if (Threads::Init()) {
+                Calm::InstallHooks();
+            }
             break;
         case SKSE::MessagingInterface::kDataLoaded:
             Translation::Load();
@@ -37,11 +41,7 @@ namespace
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
         case SKSE::MessagingInterface::kNewGame:
-            {
-                auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
-                RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
-                vm->DispatchStaticCall("SexLabInterface", "DisableOSLSexLabAdapter", RE::MakeFunctionArguments(), callback);
-            }
+            Arousal::Keep("KeepOStim");
             break;
         default:
             break;
@@ -72,6 +72,7 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
         Registry::Save(a_intfc);
     });
     serialization->SetRevertCallback([](SKSE::SerializationInterface*) {
+        Calm::Clear();
         Requests::Revert();
         Registry::Revert();
     });

@@ -1,0 +1,1 @@
+ScriptName OSLAroused_AdapterOStim Extends Quest Hidden

@@ -1,3 +1,4 @@
+#include "common/Arousal.h"
 #include "ostim/PapyrusAPI.h"
 #include "ostim/Reverse.h"
 #include "ostim/SLPP.h"
@@ -116,10 +117,12 @@ namespace
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
             SetupBridge();
+            Arousal::Keep("KeepSexLab");
             Services::SendGameLoad();
             break;
         case SKSE::MessagingInterface::kNewGame:
             SetupBridge();
+            Arousal::Keep("KeepSexLab");
             break;
         default:
             break;

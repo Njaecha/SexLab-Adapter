@@ -1,0 +1,1 @@
+Scriptname sla_OStimPlugin extends sla_PluginBase Hidden

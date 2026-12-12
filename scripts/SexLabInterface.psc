@@ -46,6 +46,8 @@ Race[] Function RacesForKey(String RaceKeyName) Global Native
 Function AddRaceKey(Race RaceRef, String RaceKeyName) Global Native
 String[] Function SceneQuery(Int RequestID, Bool HasVictim) Global Native
 Int Function StartThread(Actor[] Positions, Actor[] Actors, Actor Victim, String SceneID, Bool AllowBed, String Hooks, Int RequestID, Int ReservedThread) Global Native
+Int Function CalmBegin(Actor[] Positions) Global Native
+Function CalmBind(Int CalmID, Int ThreadID) Global Native
 Int Function ReserveThread(Float TimeOut) Global Native
 Int Function ThreadOfActor(Actor ActorRef) Global Native
 Bool Function ThreadBusy(Int ThreadID) Global Native
@@ -275,6 +277,32 @@ Int Function Start(Actor[] Positions, Int RequestID, Actor Victim, Bool AllowBed
 		ReleaseThread(ReservedThread)
 		Return -1
 	EndIf
+	Int calmId = CalmBegin(Positions)
+	Int tries = 0
+	While tries < 20 && StopFighting(Positions)
+		Utility.Wait(0.1)
+		tries += 1
+	EndWhile
+	Int tid = StartCalmed(Positions, RequestID, Victim, AllowBed, Hooks, ReservedThread, Scenes)
+	CalmBind(calmId, tid)
+	Return tid
+EndFunction
+
+; True while anyone is still in combat: OStim refuses actors who are.
+Bool Function StopFighting(Actor[] Positions) Global
+	Bool fighting = False
+	Int i = 0
+	While i < Positions.Length
+		If Positions[i] && Positions[i].IsInCombat()
+			Positions[i].StopCombat()
+			fighting = True
+		EndIf
+		i += 1
+	EndWhile
+	Return fighting
+EndFunction
+
+Int Function StartCalmed(Actor[] Positions, Int RequestID, Actor Victim, Bool AllowBed, String Hooks, Int ReservedThread, String Scenes) Global
 	If Scenes != ""
 		Actor[] ordered = SortActors(Positions, Without(Positions, Victim))
 		If !Victim
@@ -730,24 +758,6 @@ Bool Function NavigateByTags(Int ThreadID, String Tags) Global
 		i += 6
 	EndWhile
 	Return False
-EndFunction
-
-Function DisableOSLSexLabAdapter() Global
-	If Game.GetModByName("OSLAroused.esp") == 255
-		Return
-	EndIf
-	DetachOSLSexLabAdapter()
-	Utility.Wait(5.0)
-	DetachOSLSexLabAdapter()
-EndFunction
-
-Function DetachOSLSexLabAdapter() Global
-	OSLAroused_Main osl = OSLAroused_Main.Get()
-	If !osl || !osl.SexLabAdapter
-		Return
-	EndIf
-	osl.SexLabAdapter.UnregisterForAllModEvents()
-	osl.SexLabAdapterLoaded = False
 EndFunction
 
 String[] Function SkillNameList() Global

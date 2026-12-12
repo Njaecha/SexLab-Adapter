@@ -1,5 +1,6 @@
 #include "sexlab/Papyrus.h"
 
+#include "sexlab/Calm.h"
 #include "sexlab/Requests.h"
 #include "sexlab/Registry.h"
 #include "sexlab/Scenes.h"
@@ -297,6 +298,13 @@ namespace Papyrus
             std::erase(a_actors, nullptr);
             return Threads::Start(a_positions, a_actors, a_victim, a_scene.c_str(), a_allowBed, a_hooks.c_str(), a_request, a_reserved);
         }
+
+        std::int32_t CalmBegin(RE::StaticFunctionTag*, std::vector<RE::Actor*> a_positions)
+        {
+            std::erase(a_positions, nullptr);
+            return Calm::Begin(a_positions);
+        }
+        void CalmBind(RE::StaticFunctionTag*, std::int32_t a_id, std::int32_t a_tid) { Calm::Bind(a_id, a_tid); }
 
         std::int32_t ReserveThread(RE::StaticFunctionTag*, float a_timeout) { return Threads::Reserve(a_timeout); }
         void ReleaseThread(RE::StaticFunctionTag*, std::int32_t a_tid) { Threads::Release(a_tid); }
@@ -858,6 +866,8 @@ namespace Papyrus
         a_vm->RegisterFunction("FaceClear", kClass, FaceClear);
         a_vm->RegisterFunction("SceneQuery", kClass, SceneQuery);
         a_vm->RegisterFunction("StartThread", kClass, StartThread);
+        a_vm->RegisterFunction("CalmBegin", kClass, CalmBegin);
+        a_vm->RegisterFunction("CalmBind", kClass, CalmBind);
         a_vm->RegisterFunction("ThreadOfActor", kClass, ThreadOfActor);
         a_vm->RegisterFunction("ThreadBusy", kClass, ThreadBusy);
         a_vm->RegisterFunction("ThreadRunning", kClass, ThreadRunning);
