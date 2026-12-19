@@ -80,7 +80,7 @@ Write-Log "partner $lydia"
 Invoke-Papyrus "OSafeThread" "CalmActor" @(@{ form = $lydia }) | Out-Null
 
 $player = "0x14"
-$ctrl = Invoke-Papyrus "SexLabFramework" "QuickStart" @(@{ form = $player }, @{ form = $lydia }, @{ form = $lydia }, @{ form = $lydia }, @{ form = $lydia }, @{ form = $player }, "FrameworkUnifierTest", "Vaginal") "SexLabQuestFramework"
+$ctrl = Invoke-Papyrus "SexLabFramework" "QuickStart" @(@{ form = $player }, @{ form = $lydia }, @{ form = $lydia }, @{ form = $lydia }, @{ form = $lydia }, @{ form = $player }, "SexLabAdapterTest", "Vaginal") "SexLabQuestFramework"
 if (-not $ctrl -or -not $ctrl.formId) { Write-Log "RESULT QuickStart returned no controller"; exit 1 }
 Start-Sleep -Seconds 4
 
@@ -126,7 +126,7 @@ $btid = Invoke-Papyrus "SexLabInterface" "ThreadIdOf" @(@{ form = $model.formId 
 Invoke-Papyrus "sslThreadModel" "AddActor" @(@{ form = $player }, $true) $model.formId -Neutral | Out-Null
 Invoke-Papyrus "sslThreadModel" "AddActor" @(@{ form = $lydia }, $false) $model.formId -Neutral | Out-Null
 Invoke-Papyrus "sslThreadModel" "AddActor" @(@{ form = $lydia }, $false) $model.formId -Neutral | Out-Null
-Invoke-Papyrus "sslThreadModel" "SetHook" @("FrameworkUnifierBuilderA,FrameworkUnifierBuilderB") $model.formId | Out-Null
+Invoke-Papyrus "sslThreadModel" "SetHook" @("SexLabAdapterBuilderA,SexLabAdapterBuilderB") $model.formId | Out-Null
 Invoke-Papyrus "sslThreadModel" "DisableBedUse" @($true) $model.formId | Out-Null
 Invoke-Papyrus "SexLabInterface" "BuilderActors" @($btid) | Out-Null
 Invoke-Papyrus "SexLabInterface" "BuilderVictim" @($btid) | Out-Null

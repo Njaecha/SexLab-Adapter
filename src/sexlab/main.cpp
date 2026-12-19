@@ -49,7 +49,7 @@ namespace
     }
 }
 
-// True: this SexLabUtil.dll is Framework Unifier's adapter, not SexLab's own. Other DLLs find it with
+// True: this SexLabUtil.dll is the SexLab Adapter, not SexLab's own. Other DLLs find it with
 // GetProcAddress; SexLab's DLL doesn't export it.
 extern "C" __declspec(dllexport) bool IsAdapted()
 {
@@ -60,7 +60,7 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
 {
     InitLogger();
     SKSE::Init(a_skse, false);
-    logger::info("SexLabUtil (Framework Unifier) loaded");
+    logger::info("SexLabUtil (SexLab Adapter) loaded");
 
     SKSE::GetMessagingInterface()->RegisterListener(OnMessage);
     SKSE::GetPapyrusInterface()->Register(Papyrus::Register);

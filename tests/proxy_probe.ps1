@@ -72,7 +72,7 @@ while ((Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 500
 }
 Start-Sleep -Seconds 3
-Write-Log "saved FrameworkUnifierProbe (control=$Control)"
+Write-Log "saved SexLabAdapterProbe (control=$Control)"
 
 Invoke-Tool "console" @{ command = "load frameworkunifierprobe" } | Out-Null
 Write-Log "load issued"

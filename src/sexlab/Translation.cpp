@@ -9,7 +9,7 @@ namespace Translation
 {
     namespace
     {
-        constexpr auto kPath = "Data\\SKSE\\Plugins\\FrameworkUnifier\\translation.json";
+        constexpr auto kPath = "Data\\SKSE\\Plugins\\SexLabAdapter\\translation.json";
 
         using Map = std::unordered_map<std::string, std::vector<std::string>>;
 

@@ -314,13 +314,13 @@ Int Function StartCalmed(Actor[] Positions, Int RequestID, Actor Victim, Bool Al
 			If AllowBed || SceneFurniture(list[k]) == ""
 				Int started = StartThread(Positions, ordered, Victim, list[k], AllowBed, Hooks, RequestID, ReservedThread)
 				If started >= 0
-					Debug.Trace("[FrameworkUnifier] started requested scene " + list[k])
+					Debug.Trace("[SexLabAdapter] started requested scene " + list[k])
 					Return started
 				EndIf
 			EndIf
 			k += 1
 		EndWhile
-		Debug.Trace("[FrameworkUnifier] none of the requested scenes started (" + Scenes + "); searching by tags")
+		Debug.Trace("[SexLabAdapter] none of the requested scenes started (" + Scenes + "); searching by tags")
 	EndIf
 	String[] q = SceneQuery(RequestID, Victim != None)
 	Int lastQuery = q.Length - 6
@@ -349,16 +349,16 @@ Int Function StartCalmed(Actor[] Positions, Int RequestID, Actor Victim, Bool Al
 		sorted = SortActors(Positions, ActorArray(None, None, None, None, None))
 		sceneId = OLibrary.GetRandomSceneSuperloadCSV(sorted, SceneTagBlacklist = "idle")
 		If sceneId != ""
-			Debug.Trace("[FrameworkUnifier] request " + RequestID + " matched no tagged query; using any scene: " + sceneId)
+			Debug.Trace("[SexLabAdapter] request " + RequestID + " matched no tagged query; using any scene: " + sceneId)
 			Return StartThread(Positions, sorted, Victim, sceneId, AllowBed, Hooks, RequestID, ReservedThread)
 		EndIf
 	EndIf
 	If sceneId == ""
-		Debug.Trace("[FrameworkUnifier] no OStim scene for request " + RequestID)
+		Debug.Trace("[SexLabAdapter] no OStim scene for request " + RequestID)
 		ReleaseThread(ReservedThread)
 		Return -1
 	EndIf
-	Debug.Trace("[FrameworkUnifier] request " + RequestID + " matched query " + (i / 6 - 1) + " on pass " + pass + ": " + sceneId)
+	Debug.Trace("[SexLabAdapter] request " + RequestID + " matched query " + (i / 6 - 1) + " on pass " + pass + ": " + sceneId)
 	Return StartThread(Positions, sorted, Victim, sceneId, AllowBed, Hooks, RequestID, ReservedThread)
 EndFunction
 
@@ -369,7 +369,7 @@ Actor[] Function SortActors(Actor[] Positions, Actor[] Dominants) Global
 		If sorted
 			got = sorted.Length
 		EndIf
-		Debug.Trace("[FrameworkUnifier] OActorUtil.Sort returned " + got + " of " + Positions.Length + " actors (dominants " + Dominants.Length + "); using caller order")
+		Debug.Trace("[SexLabAdapter] OActorUtil.Sort returned " + got + " of " + Positions.Length + " actors (dominants " + Dominants.Length + "); using caller order")
 		Return Positions
 	EndIf
 	Return sorted

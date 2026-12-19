@@ -104,7 +104,7 @@ Invoke-Papyrus "SexLabFramework" "GetPlayerController" @() "SexLabQuestFramework
 Invoke-Papyrus "SexLabFramework" "GetActorController" @(@{ form = $partner }) "SexLabQuestFramework" | Out-Null
 
 Write-Log "--- QuickStart with an unknown tag (fallback pass) ---"
-$ctrl = Invoke-Papyrus "SexLabFramework" "QuickStart" @(@{ form = $player }, @{ form = $partner }, @{ form = $partner }, @{ form = $partner }, @{ form = $partner }, @{ form = $player }, "FrameworkUnifierTest", "FrameworkUnifierNoSuchTag") "SexLabQuestFramework"
+$ctrl = Invoke-Papyrus "SexLabFramework" "QuickStart" @(@{ form = $player }, @{ form = $partner }, @{ form = $partner }, @{ form = $partner }, @{ form = $partner }, @{ form = $player }, "SexLabAdapterTest", "SexLabAdapterNoSuchTag") "SexLabQuestFramework"
 if (-not $ctrl -or -not $ctrl.formId) { Write-Log "RESULT QuickStart returned no controller"; exit 1 }
 Start-Sleep -Seconds 4
 $tid = Invoke-Papyrus "SexLabInterface" "ThreadIdOf" @(@{ form = $ctrl.formId })

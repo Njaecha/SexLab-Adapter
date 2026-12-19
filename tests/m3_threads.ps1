@@ -159,6 +159,6 @@ Invoke-Papyrus "sslThreadLibrary" "UntrackActor" @(@{ form = $partner }, "FUTrac
 $papLog = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "My Games\Skyrim Special Edition\Logs\Script\Papyrus.0.log"
 if (Test-Path $papLog) {
     Write-Log "--- Papyrus errors from our scripts ---"
-    Select-String -Path $papLog -Pattern "SexLabInterface|sslThread|SexLabUtil|sslUtility|FrameworkUnifier" | Select-Object -Last 20 | ForEach-Object { Write-Log $_.Line }
+    Select-String -Path $papLog -Pattern "SexLabInterface|sslThread|SexLabUtil|sslUtility|SexLabAdapter" | Select-Object -Last 20 | ForEach-Object { Write-Log $_.Line }
 }
 Write-Log "done"

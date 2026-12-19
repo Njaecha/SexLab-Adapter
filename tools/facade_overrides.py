@@ -198,7 +198,7 @@ FUNCTIONS = {
     "sslThreadModel.SendThreadEvent": [
         "Int threadId = SexLabInterface.ThreadIdOf(Self as Quest)",
         'If sslSystemConfig.GetSettingBool("debug")',
-        '\tDebug.Trace("[FrameworkUnifier] Thread " + threadId + " sent " + HookEvent + " hooks=" + SexLabInterface.JoinStrings(SexLabInterface.ThreadHooks(threadId)))',
+        '\tDebug.Trace("[SexLabAdapter] Thread " + threadId + " sent " + HookEvent + " hooks=" + SexLabInterface.JoinStrings(SexLabInterface.ThreadHooks(threadId)))',
         "EndIf",
         "SetupThreadEvent(HookEvent)",
         "String[] hooks = SexLabInterface.ThreadHooks(threadId)",
