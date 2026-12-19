@@ -425,7 +425,73 @@ String Function FindScene(Actor[] Actors, String[] q, Int i) Global
 	Return OLibrary.GetRandomSceneSuperloadCSV(Actors, AnySceneTag = q[i], AllSceneTags = q[i + 1], SceneTagBlacklist = q[i + 2], AnyActionType = q[i + 3], AllActionTypes = q[i + 4], ActionBlacklistTypes = q[i + 5])
 EndFunction
 
-Function OnThreadStart(Quest ThreadQuest, Actor[] Actors) Global
+Function SendSimpleEvent(String EventName) Global
+	Int eid = ModEvent.Create(EventName)
+	If eid
+		ModEvent.Send(eid)
+	EndIf
+EndFunction
+
+; SL stops every scene on load before it reports the load, so clients get both. The wait lets them re-register first.
+Function OnGameLoaded() Global
+	Utility.Wait(1.0)
+	SendSimpleEvent("SexLabStoppedActive")
+	SendSimpleEvent("SexLabGameLoaded")
+	SLAdapterCompat.ResumeListeners()
+EndFunction
+
+; Sex -1 clears the override.
+Function ForceSex(Actor ActorRef, Int Sex) Global
+	If !ActorRef
+		Return
+	EndIf
+	SetForcedSex(ActorRef, Sex)
+	If Sex < 0
+		Sex = ActorRef.GetLeveledActorBase().GetSex()
+	EndIf
+	Int eid = ModEvent.Create("SexLabActorGenderChange")
+	If eid
+		ModEvent.PushForm(eid, ActorRef)
+		ModEvent.PushInt(eid, Sex)
+		ModEvent.Send(eid)
+	EndIf
+EndFunction
+
+Function ClearActorAlias(ReferenceAlias slot) Global
+	slot.Clear()
+	sslActorAlias actorSlot = slot as sslActorAlias
+	If actorSlot
+		actorSlot.Initialize()
+	EndIf
+EndFunction
+
+Function ReplaceActors(Quest ThreadQuest, Actor[] Actors) Global
+	Int i = 0
+	While i < 5
+		ReferenceAlias slot = ThreadQuest.GetAlias(i + 1) as ReferenceAlias
+		If slot
+			Actor who = None
+			If i < Actors.Length
+				who = Actors[i]
+			EndIf
+			If slot.GetActorReference() != who
+				If slot.GetActorReference()
+					ClearActorAlias(slot)
+				EndIf
+				If who
+					slot.ForceRefTo(who)
+				EndIf
+			EndIf
+		EndIf
+		i += 1
+	EndWhile
+EndFunction
+
+Function OnThreadRelocated(Quest ThreadQuest) Global
+	(ThreadQuest as sslThreadController).SendThreadEvent("ActorsRelocated")
+EndFunction
+
+Function OnThreadStart(Quest ThreadQuest, Actor[] Actors, Bool LeadIn) Global
 	Int i = 0
 	While i < Actors.Length && i < 5
 		ReferenceAlias slot = ThreadQuest.GetAlias(i + 1) as ReferenceAlias
@@ -439,12 +505,17 @@ Function OnThreadStart(Quest ThreadQuest, Actor[] Actors) Global
 	ThreadSetVar(tid, "started", Utility.GetCurrentRealTime() as String)
 	ThreadSetVar(tid, "ended", "")
 	ThreadSetVar(tid, "history", OThread.GetScene(ThreadOStimId(tid)))
+	thread.LeadIn = LeadIn
 	RunHooks(thread, 0)
 	thread.SendThreadEvent("AnimationStarting")
 	thread.SendThreadEvent("AnimationStart")
+	If LeadIn
+		thread.SendThreadEvent("LeadInStart")
+	EndIf
 	SendTrackedEvents(tid, "Start")
 	RunHooks(thread, 1)
 	thread.SendThreadEvent("StageStart")
+	SLAdapterCompat.OnSceneStart(tid)
 EndFunction
 
 Function OnThreadEnd(Quest ThreadQuest, String FinishEvent) Global
@@ -458,15 +529,15 @@ Function OnThreadEnd(Quest ThreadQuest, String FinishEvent) Global
 	thread.SendThreadEvent("AnimationEnd")
 	SendTrackedEvents(tid, "End")
 	RunHooks(thread, 3)
+	If ThreadHasPlayer(tid)
+		SLAdapterCompat.ResumeListeners()
+	EndIf
+	thread.LeadIn = False
 	Int i = 1
 	While i <= 5
 		ReferenceAlias slot = ThreadQuest.GetAlias(i) as ReferenceAlias
 		If slot
-			slot.Clear()
-			sslActorAlias actorSlot = slot as sslActorAlias
-			If actorSlot
-				actorSlot.Initialize()
-			EndIf
+			ClearActorAlias(slot)
 		EndIf
 		i += 1
 	EndWhile
@@ -504,12 +575,28 @@ Form[] Function StripMask(Actor ActorRef, Int Mask, Bool Weapons, Bool RespectFl
 	Return out
 EndFunction
 
-Function OnThreadStage(Quest ThreadQuest, String FinishEvent) Global
+; NewActors is empty unless actors joined or left; FinishEvent is empty when only the actors changed.
+Function OnThreadStage(Quest ThreadQuest, String FinishEvent, Bool LeadInEnded, Actor[] NewActors) Global
 	sslThreadController thread = ThreadQuest as sslThreadController
 	Int tid = ThreadIdOf(ThreadQuest)
+	If NewActors && NewActors.Length > 0
+		thread.SendThreadEvent("ActorChangeStart")
+		ReplaceActors(ThreadQuest, NewActors)
+		SLAdapterCompat.OnSceneStart(tid)
+		thread.SendThreadEvent("ActorChangeEnd")
+	EndIf
+	If FinishEvent == ""
+		Return
+	EndIf
 	RunHooks(thread, 2)
 	thread.SendThreadEvent(FinishEvent)
 	ThreadSetVar(tid, "history", CsvAppend(ThreadGetVar(tid, "history"), OThread.GetScene(ThreadOStimId(tid))))
+	If LeadInEnded
+		thread.LeadIn = False
+		thread.SendThreadEvent("LeadInEnd")
+	Else
+		thread.SendThreadEvent("AnimationChange")
+	EndIf
 	thread.SendThreadEvent("StageStart")
 	RunHooks(thread, 1)
 EndFunction

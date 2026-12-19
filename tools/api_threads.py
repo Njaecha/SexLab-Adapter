@@ -443,7 +443,7 @@ FUNCTIONS = {
         EndIf
         Return status
     """),
-    f"{M}.IsLeadIn": ["Return False"],
+    f"{M}.IsLeadIn": ["Return LeadIn"],
     f"{M}.GetThreadID": ["Return tid"],
     f"{M}.GetStatus": body(f"""
         If {I}.ThreadRunning(tid)
@@ -668,6 +668,7 @@ FUNCTIONS = {
             EndIf
             i += 1
         EndWhile
+        {I}.SendSimpleEvent("SexLabStoppedActive")
     """),
     f"{SLOTS}.TestSlots": ["Return True"],
     f"{SLOTS}.Log": ['Debug.Trace("[SexLab] ThreadSlots: " + msg)'],

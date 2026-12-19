@@ -36,6 +36,9 @@ namespace Threads
             std::int32_t stage{ 1 };
             std::string lastNode;
             bool orgasmPending{ false };
+            std::optional<bool> sexual;  // the current node; unset until OStim reports one
+            bool leadIn{ false };
+            bool actorsChanged{ false };
             std::vector<std::pair<std::string, std::int32_t>> targetedActions;
             std::unordered_map<RE::FormID, std::int32_t> orgasms;
             std::int32_t aggressorMin{ 0 };
@@ -102,6 +105,42 @@ namespace Threads
             return out;
         }
 
+        bool IsSexual(const std::vector<std::string>& a_tags)
+        {
+            static const std::unordered_set<std::string> sexual{
+                "anal", "blowjob", "boobjob", "breastfeeding", "breastsucking", "buttjob", "cunnilingus", "deepthroat", "facesitting", "facial",
+                "fingering", "fisting", "footjob", "grinding", "handjob", "masturbation", "oral", "penetration", "rimming", "toys", "tribadism", "vaginal"
+            };
+            return std::ranges::any_of(a_tags, [](const std::string& a_tag) { return sexual.contains(Scenes::Lower(a_tag)); });
+        }
+
+        // Callers may spell a scene id in any case; OStim reports it in lower case.
+        bool SameScene(const std::string& a_left, const std::string& a_right)
+        {
+            return Scenes::Lower(a_left) == Scenes::Lower(a_right);
+        }
+
+        // Keeps the caller's order for actors who stay; newcomers go last.
+        void UpdateActors(Slot& a_slot, std::vector<RE::ActorHandle> a_actors)
+        {
+            const auto has = [](const std::vector<RE::ActorHandle>& a_list, const RE::ActorHandle& a_handle) { return std::ranges::find(a_list, a_handle) != a_list.end(); };
+            if (a_actors.empty() || (a_actors.size() == a_slot.ostimActors.size() && std::ranges::all_of(a_actors, [&](const auto& a_handle) { return has(a_slot.ostimActors, a_handle); }))) {
+                return;
+            }
+            std::erase_if(a_slot.actors, [&](const auto& a_handle) { return !has(a_actors, a_handle); });
+            for (const auto& handle : a_actors) {
+                if (!has(a_slot.actors, handle)) {
+                    a_slot.actors.push_back(handle);
+                }
+            }
+            if (!has(a_actors, a_slot.victim)) {
+                a_slot.victim = {};
+            }
+            a_slot.ostimActors = std::move(a_actors);
+            a_slot.hasPlayer = has(a_slot.actors, RE::PlayerCharacter::GetSingleton()->GetHandle());
+            a_slot.actorsChanged = true;
+        }
+
         std::mutex lock;
         std::array<Slot, kSlots> slots;
         std::int32_t nextSerial{ 1 };
@@ -163,20 +202,37 @@ namespace Threads
             std::int32_t tid = -1;
             std::string endEvent;
             std::int32_t stage = 0;
+            bool leadInEnded = false;
+            std::vector<RE::Actor*> newActors;
             {
                 std::scoped_lock guard{ lock };
                 auto* slot = FindActive(a_ostimId);
-                if (!slot || slot->scene == slot->lastNode) {
+                if (!slot || (SameScene(slot->scene, slot->lastNode) && !slot->actorsChanged)) {
                     return;
                 }
-                slot->lastNode = slot->scene;
-                stage = ++slot->stage;
-                endEvent = TakeEndEvent(*slot);
+                if (slot->actorsChanged) {
+                    slot->actorsChanged = false;
+                    for (const auto& handle : slot->actors) {
+                        if (const auto actor = handle.get()) {
+                            newActors.push_back(actor.get());
+                        }
+                    }
+                }
+                if (!SameScene(slot->scene, slot->lastNode)) {
+                    slot->lastNode = slot->scene;
+                    ++slot->stage;
+                    endEvent = TakeEndEvent(*slot);
+                    if (slot->leadIn && slot->sexual.value_or(false)) {
+                        slot->leadIn = false;
+                        leadInEnded = true;
+                    }
+                }
+                stage = slot->stage;
                 tid = static_cast<std::int32_t>(slot - slots.data());
             }
-            logger::info("Thread {}: stage {} ({})", tid, stage, GetScene(tid));
+            logger::info("Thread {}: stage {} ({}){}{}", tid, stage, GetScene(tid), leadInEnded ? ", lead-in ended" : "", newActors.empty() ? "" : ", actors changed");
             if (auto* quest = GetQuest(tid)) {
-                CallGlobal("OnThreadStage", quest, RE::BSFixedString{ endEvent });
+                CallGlobal("OnThreadStage", quest, RE::BSFixedString{ endEvent }, bool{ leadInEnded }, std::vector<RE::Actor*>{ newActors });
             }
         }
 
@@ -204,6 +260,22 @@ namespace Threads
             }
         }
 
+        void OnRelocated(std::int32_t a_ostimId)
+        {
+            std::int32_t tid = -1;
+            {
+                std::scoped_lock guard{ lock };
+                if (const auto* slot = FindActive(a_ostimId)) {
+                    tid = static_cast<std::int32_t>(slot - slots.data());
+                }
+            }
+            auto* quest = tid >= 0 ? GetQuest(tid) : nullptr;
+            if (quest) {
+                logger::info("Thread {}: relocated", tid);
+                CallGlobal("OnThreadRelocated", quest);
+            }
+        }
+
         class NodeListener : public OStim::ThreadEventListener
         {
         public:
@@ -217,11 +289,22 @@ namespace Threads
                 auto targeted = TargetedActions(node);
                 std::string scene = node && node->getNodeID() ? node->getNodeID() : "";
                 const auto id = a_thread->getThreadID();
+                std::vector<RE::ActorHandle> actors;
+                for (std::uint32_t i = 0; i < a_thread->getActorCount(); ++i) {
+                    auto* threadActor = a_thread->getActor(i);
+                    if (auto* actor = threadActor ? static_cast<RE::Actor*>(threadActor->getGameActor()) : nullptr) {
+                        actors.push_back(actor->GetHandle());
+                    }
+                }
                 {
                     std::scoped_lock guard{ lock };
                     auto* slot = FindActive(id);
                     if (!slot) {
                         return;
+                    }
+                    UpdateActors(*slot, std::move(actors));
+                    if (node) {
+                        slot->sexual = IsSexual(tags);
                     }
                     slot->tags = std::move(tags);
                     slot->targetedActions = std::move(targeted);
@@ -261,6 +344,21 @@ namespace Threads
             }
         };
 
+        // OStim reports a furniture change only as a mod event (strArg = furniture type, numArg = thread id).
+        class FurnitureSink : public RE::BSTEventSink<SKSE::ModCallbackEvent>
+        {
+        public:
+            RE::BSEventNotifyControl ProcessEvent(const SKSE::ModCallbackEvent* a_event, RE::BSTEventSource<SKSE::ModCallbackEvent>*) override
+            {
+                if (a_event && a_event->eventName == "ostim_furniturechanged") {
+                    const auto id = static_cast<std::int32_t>(a_event->numArg);
+                    SKSE::GetTaskInterface()->AddTask([id]() { OnRelocated(id); });
+                }
+                return RE::BSEventNotifyControl::kContinue;
+            }
+        };
+
+        FurnitureSink furnitureSink;
         NodeListener nodeListener;
         ClimaxListener climaxListener;
         StopListener stopListener;
@@ -292,6 +390,9 @@ namespace Threads
         ostim->registerNodeChangedListener(&nodeListener);
         ostim->registerClimaxListener(&climaxListener);
         ostim->registerThreadStopListener(&stopListener);
+        if (auto* source = SKSE::GetModCallbackEventSource()) {
+            source->AddEventSink(&furnitureSink);
+        }
         logger::info("OStim thread interface acquired");
         return true;
     }
@@ -494,7 +595,7 @@ namespace Threads
             release();
             return -1;
         }
-        builder->setMetadataCSV("frameworkunifier");
+        builder->setMetadataCSV("sexlabadapter");
 
         const auto request = Requests::Get(a_request).value_or(Requests::Request{});
         bool aggressive = a_victim != nullptr;
@@ -502,6 +603,8 @@ namespace Threads
             aggressive |= Translation::IsAggressionTag(context);
         }
 
+        // OStim reports the first node only after the start, so its tags come from the scene index until then.
+        const auto first = Scenes::Get(scene);
         {
             std::scoped_lock guard{ lock };
             auto& slot = slots[tid];
@@ -522,11 +625,14 @@ namespace Threads
             slot.request = a_request;
             slot.scene = scene;
             slot.lastNode = scene;
-            slot.tags.clear();
+            slot.tags = first ? first->slTags : std::vector<std::string>{};
             slot.targetedActions.clear();
             slot.aggressive = aggressive;
             slot.stage = 1;
             slot.orgasmPending = false;
+            slot.sexual = first ? std::optional<bool>{ IsSexual(slot.tags) } : std::nullopt;
+            slot.leadIn = false;
+            slot.actorsChanged = false;
             slot.orgasms.clear();
             slot.aggressorMin = 0;
             slot.aggressorMax = 0;
@@ -542,7 +648,10 @@ namespace Threads
             slots[tid].ostimId = ostimId;
             if (auto* thread = ostim->getThread(ostimId)) {
                 const auto node = thread->getCurrentNode();
-                slots[tid].tags = Translation::SLTags(node);
+                if (node) {
+                    slots[tid].tags = Translation::SLTags(node);
+                    slots[tid].sexual = IsSexual(slots[tid].tags);
+                }
                 slots[tid].targetedActions = TargetedActions(node);
                 if (node && node->getNodeID()) {
                     slots[tid].scene = node->getNodeID();
@@ -554,8 +663,14 @@ namespace Threads
 
         std::vector<RE::Actor*> copy = a_positions;
         SKSE::GetTaskInterface()->AddTask([tid, copy]() {
+            bool leadIn = false;
+            {
+                std::scoped_lock guard{ lock };
+                auto& slot = slots[tid];
+                leadIn = slot.leadIn = slot.active && !slot.sexual.value_or(true);
+            }
             if (auto* quest = GetQuest(tid)) {
-                CallGlobal("OnThreadStart", quest, std::vector<RE::Actor*>{ copy });
+                CallGlobal("OnThreadStart", quest, std::vector<RE::Actor*>{ copy }, bool{ leadIn });
             }
         });
         return tid;

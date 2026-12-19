@@ -964,6 +964,7 @@ INERT = {
 PROPERTIES = {
     f"{SC}.Enabled": ["Return True"],
     f"{SC}.DebugMode": ['Return GetSettingBool("debug")'],
+    f"{SC}.SeparateOrgasms": ["Return True"],
     f"{BV}.Male": [f"Return {I}.VoiceGender(Name) == 0"],
     f"{BV}.Female": [f"Return {I}.VoiceGender(Name) == 1"],
     f"{BV}.Creature": [f"Return {I}.VoiceGender(Name) >= 2"],

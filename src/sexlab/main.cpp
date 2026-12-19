@@ -40,6 +40,12 @@ namespace
             Scenes::BuildAsync();
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
+            Arousal::Keep("KeepOStim");
+            if (auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton()) {
+                RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
+                vm->DispatchStaticCall("SexLabInterface", "OnGameLoaded", RE::MakeFunctionArguments(), callback);
+            }
+            break;
         case SKSE::MessagingInterface::kNewGame:
             Arousal::Keep("KeepOStim");
             break;

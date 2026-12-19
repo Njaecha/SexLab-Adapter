@@ -61,10 +61,10 @@ if (-not $Control) {
 }
 Invoke-Framework "ProbeFill"
 
-Invoke-Tool "console" @{ command = "save frameworkunifierprobe" } | Out-Null
+Invoke-Tool "console" @{ command = "save sexlabadapterprobe" } | Out-Null
 $deadline = (Get-Date).AddSeconds(60)
 while ((Get-Date) -lt $deadline -and (Get-Health).lastLifecycle -ne "saveGame") { Start-Sleep -Milliseconds 300 }
-$saveFile = Join-Path $env:USERPROFILE "Documents\My Games\Skyrim Special Edition\Saves\frameworkunifierprobe.ess"
+$saveFile = Join-Path $env:USERPROFILE "Documents\My Games\Skyrim Special Edition\Saves\sexlabadapterprobe.ess"
 $saveStart = Get-Date
 $deadline = $saveStart.AddSeconds(60)
 while ((Get-Date) -lt $deadline) {
@@ -74,7 +74,7 @@ while ((Get-Date) -lt $deadline) {
 Start-Sleep -Seconds 3
 Write-Log "saved SexLabAdapterProbe (control=$Control)"
 
-Invoke-Tool "console" @{ command = "load frameworkunifierprobe" } | Out-Null
+Invoke-Tool "console" @{ command = "load sexlabadapterprobe" } | Out-Null
 Write-Log "load issued"
 $loadSeen = $false
 $deadline = (Get-Date).AddSeconds(120)

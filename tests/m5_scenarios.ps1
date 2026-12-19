@@ -114,17 +114,22 @@ Invoke-Scenario "SleepRape" @(@{ form = $female }, @{ form = $male })
 Invoke-Scenario "Harassment" @(@{ form = $male }, @{ form = "TrollRace" })
 Invoke-Scenario "DrunkRedux" @(@{ form = $male })
 Invoke-Scenario "Solutions" @(@{ form = $female })
+Invoke-Scenario "Events" @(@{ form = $female })
 
 $papLog = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "My Games\Skyrim Special Edition\Logs\Script\Papyrus.0.log"
 if (Test-Path $papLog) {
     $lines = Get-Content $papLog
-    foreach ($hook in "JailRapePC", "AQDT", "More", "DrunkRedux", "SS3Test") {
+    foreach ($hook in "JailRapePC", "AQDT", "More", "DrunkRedux", "SS3Test", "FULeadIn") {
         $start = @($lines | Select-String -SimpleMatch "sent AnimationStart hooks=$hook").Count
         $end = @($lines | Select-String -SimpleMatch "sent AnimationEnd hooks=$hook").Count
         Write-Log ("RESULT events {0}: start={1} end={2}" -f $hook, $start, $end)
     }
+    foreach ($pair in @("LeadInStart", "FULeadIn"), @("LeadInEnd", "FULeadIn"), @("AnimationChange", "More")) {
+        $n = @($lines | Select-String -SimpleMatch "sent $($pair[0]) hooks=$($pair[1])").Count
+        Write-Log ("RESULT event {0} ({1}): {2}" -f $pair[0], $pair[1], $n)
+    }
     Write-Log "--- Papyrus errors from our scripts ---"
-    $lines | Select-String -Pattern "SexLabInterface\.psc|ssl\w+\.psc|SexLab\w+\.psc|FUScenarios\.psc" | Select-Object -Last 15 | ForEach-Object { Write-Log $_.Line }
+    $lines | Select-String -Pattern "SexLabInterface\.psc|ssl\w+\.psc|SexLab\w+\.psc|FUScenarios\.psc|SLAdapterCompat" | Select-Object -Last 15 | ForEach-Object { Write-Log $_.Line }
 }
 Invoke-Papyrus "sslSystemConfig" "SetSettingBool" @("debug", $false) | Out-Null
 Write-Log "done"

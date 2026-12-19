@@ -1,25 +1,30 @@
 
-[start] running at frame 1396 
-ObjectReference.GetParentCell -> {"editorId":"HelgenKeep01","formId":"0x0005DE24","formType":"60","name":"Helgen Keep","scriptType":"Cell"}
-[after coc] running at frame 2399 
+[start] running at frame 1927 
+ObjectReference.GetParentCell -> {"editorId":"WhiterunWindDistrict03","formId":"0x0001A275","formType":"60","scriptType":"Cell"}
+[after coc] running at frame 2599 
 sslSystemConfig.SetSettingBool -> 
-SexLabFramework.FindAvailableActor -> {"editorId":"","formId":"0x000813BA","formType":"62","scriptType":"Actor"}
+SexLabFramework.FindAvailableActor -> {"editorId":"","formId":"0x0001A689","formType":"62","scriptType":"WIDeadBodyCleanupScript"}
 SexLabFramework.FindAvailableActor -> {"editorId":"","formId":"0x000D7505","formType":"62","scriptType":"WIDeadBodyCleanupScript"}
-OSafeThread.CalmActor -> 
-OSafeThread.CalmActor -> 
-male 0x000813BA female 0x000D7505
+OSafeThread.CalmActor FAILED The remote server returned an error: (404) Not Found.
+OSafeThread.CalmActor FAILED The remote server returned an error: (404) Not Found.
+male 0x0001A689 female 0x000D7505
 RESULT Fixes: voiceNotCreature=ok nameNoDollar=ok 
 RESULT BodySearch: unknownName=ok knownName=ok knownScene=ok 
-RESULT JailRape: AnimSlots=ok Positions=ok Anims=ok started=ok Victim=ok Aggressive=ok noCowgirl=ok redressOff=ok scene=llfunnybizrougheduprape-1 stopped=ok 
-RESULT Sleep: Model=ok Anims=ok started=ok sleepingScene=ok HookVictim=ok tracked=ok scene=llfunnybizsleepfuck-4 
+RESULT JailRape: AnimSlots=ok Positions=ok Anims=ok started=ok Victim=ok Aggressive=ok noCowgirl=ok redressOff=ok scene=llflufyfoxwallcuffed-4 stopped=ok 
+RESULT Sleep: model=ok Anims=ok started=ok sleepingScene=ok HookVictim=ok tracked=ok scene=llanubunconscious-2 
 RESULT SLHH: RaceKey=ok findMale=ok started=ok HookActors=ok advanced=ok 
-RESULT SLDR: idleBefore=ok started=ok playerController=ok Locked=ok animName=ok idleAfter=ok 
-RESULT SS3: Model=ok Anims=ok started=ok Oral=ok controllerAfterEnd=ok hasFollower=ok statsPartner=ok 
+RESULT SLDR: idleBefore=ok started=ok PlayerController=ok Locked=ok animName=ok idleAfter=ok 
+RESULT SS3: model=ok Anims=ok started=ok Oral=ok controllerAfterEnd=ok hasFollower=ok statsPartner=ok 
+RESULT Events: slsoDetected=ok SeparateOrgasms=ok kissScene=ok sexScene=ok started=ok LeadIn=ok scene=llbillyylesbiankissing-1 LeadInEnded=ok now=llbillyycrabmissionary-1 stopped=ok 
 RESULT events JailRapePC: start=1 end=1
 RESULT events AQDT: start=1 end=1
 RESULT events More: start=1 end=1
 RESULT events DrunkRedux: start=1 end=1
 RESULT events SS3Test: start=1 end=1
+RESULT events FULeadIn: start=1 end=1
+RESULT event LeadInStart (FULeadIn): 1
+RESULT event LeadInEnd (FULeadIn): 1
+RESULT event AnimationChange (More): 1
 --- Papyrus errors from our scripts ---
 sslSystemConfig.SetSettingBool -> 
 done

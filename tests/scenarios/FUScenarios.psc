@@ -164,3 +164,56 @@ String Function Fixes(Actor FemaleNpc) Global
 	out += Check("nameNoDollar", StringUtil.GetNthChar(SexLabInterface.SceneName(ids[0]), 0) != "$")
 	Return out
 EndFunction
+
+Function WaitForStage(sslThreadController Thread, Int AtLeast, Float Seconds) Global
+	Float waited = 0.0
+	While Thread.Stage < AtLeast && waited < Seconds
+		Utility.Wait(0.5)
+		waited += 0.5
+	EndWhile
+EndFunction
+
+String Function Events(Actor Partner) Global
+	Actor player = Game.GetPlayer()
+	String out = "Events: " + Check("slsoDetected", Game.GetModByName("SLSO.esp") != 255)
+	out += Check("separateOrgasms", API().Config.SeparateOrgasms)
+	String[] kisses = SexLabInterface.SceneIds(2, "Kissing", "Vaginal,Anal,Oral,Handjob,Boobjob,Footjob,Fingering,Masturbation,Grinding,BreastSucking", True, "", -1, -1, 0, 5)
+	String[] sexual = SexLabInterface.SceneIds(2, "Vaginal", "", True, "", 1, 1, 0, 5)
+	out += Check("kissScene", kisses.Length > 0)
+	out += Check("sexScene", sexual.Length > 0)
+	If kisses.Length == 0 || sexual.Length == 0
+		Return out
+	EndIf
+	sslBaseAnimation[] anims = new sslBaseAnimation[1]
+	anims[0] = SexLabInterface.MakeSceneProxy(kisses[0], "", "", True)
+	Int tid = API().StartSex(SexLabUtil.MakeActorArray(player, Partner, None, None, None), anims, None, None, False, "FULeadIn")
+	out += Check("started", tid >= 0)
+	If tid < 0
+		Return out
+	EndIf
+	sslThreadController thread = API().ThreadSlots.GetController(tid)
+	Int tries = 0
+	While !thread.LeadIn && tries < 20
+		Utility.Wait(0.5)
+		tries += 1
+	EndWhile
+	out += Check("leadIn", thread.LeadIn)
+	out += "scene=" + thread.GetActiveScene() + " "
+	OThread.WarpTo(SexLabInterface.ThreadOStimId(tid), sexual[0])
+	WaitForStage(thread, 2, 10.0)
+	tries = 0
+	While thread.LeadIn && tries < 20
+		Utility.Wait(0.5)
+		tries += 1
+	EndWhile
+	out += Check("leadInEnded", !thread.LeadIn)
+	out += "now=" + thread.GetActiveScene() + " "
+	API().ThreadSlots.StopAll()
+	tries = 0
+	While API().IsActorActive(player) && tries < 20
+		Utility.Wait(0.5)
+		tries += 1
+	EndWhile
+	out += Check("stopped", !API().IsActorActive(player))
+	Return out
+EndFunction

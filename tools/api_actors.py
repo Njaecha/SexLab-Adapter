@@ -164,12 +164,12 @@ FUNCTIONS = {
         Faction forbidden = Game.GetFormFromFile(0x049068, "SexLab.esm") as Faction
         Return ActorRef && forbidden && ActorRef.IsInFaction(forbidden)
     """),
-    f"{L}.TreatAsMale": [f"{I}.SetForcedSex(ActorRef, 0)"],
-    f"{L}.TreatAsFemale": [f"{I}.SetForcedSex(ActorRef, 1)"],
-    f"{L}.TreatAsGender": [f"{I}.SetForcedSex(ActorRef, AsFemale as Int)"],
-    f"{L}.ClearForcedGender": [f"{I}.SetForcedSex(ActorRef, -1)"],
-    f"{L}.TreatAsSex": [f"{I}.SetForcedSex(akActor, aiSexTag)"],
-    f"{L}.ClearForcedSex": [f"{I}.SetForcedSex(akActor, -1)"],
+    f"{L}.TreatAsMale": [f"{I}.ForceSex(ActorRef, 0)"],
+    f"{L}.TreatAsFemale": [f"{I}.ForceSex(ActorRef, 1)"],
+    f"{L}.TreatAsGender": [f"{I}.ForceSex(ActorRef, AsFemale as Int)"],
+    f"{L}.ClearForcedGender": [f"{I}.ForceSex(ActorRef, -1)"],
+    f"{L}.TreatAsSex": [f"{I}.ForceSex(akActor, aiSexTag)"],
+    f"{L}.ClearForcedSex": [f"{I}.ForceSex(akActor, -1)"],
     f"{L}.GetTrans": body(f"""
         If {I}.GetForcedSex(ActorRef) < 0
             Return -1
