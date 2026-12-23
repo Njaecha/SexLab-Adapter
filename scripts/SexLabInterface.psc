@@ -37,7 +37,10 @@ Float Function FaceGetExpression(Actor ActorRef, Bool GetId) Global Native
 Function FaceClear(Actor ActorRef, Bool Phonemes, Bool Modifiers, Bool Expression) Global Native
 Int Function SceneTotal() Global Native
 String[] Function ScenesForActors(String[] SceneIDs, Actor[] Actors) Global Native
+String[] Function ScenesForThread(String[] SceneIDs, Int ThreadID) Global Native
+Bool Function ThreadReorder(Int ThreadID, Actor[] Actors) Global Native
 String Function SceneIdAt(Int Index) Global Native
+String Function FirstStage(String SceneID) Global Native
 Int Function SceneIndexOf(String SceneID) Global Native
 Race Function RaceByEditorID(String EditorID) Global Native
 String Function RaceEditorID(Race RaceRef) Global Native
@@ -77,6 +80,19 @@ String Function ThreadScene(Int ThreadID) Global Native
 String[] Function ThreadTags(Int ThreadID) Global Native
 Bool Function ThreadHasTag(Int ThreadID, String Tag) Global Native
 sslBaseAnimation Function ThreadAnimation(Int ThreadID) Global Native
+sslBaseAnimation Function AnimProxy(Int RequestID) Global Native
+Int Function AnimRegister(String Token, Form Owner) Global Native
+Int Function AnimByToken(String Token) Global Native
+Bool Function AnimIsRegistered(Int RequestID) Global Native
+Function AnimRelease(Int RequestID) Global Native
+Int[] Function AnimsOwnedBy(Form Owner) Global Native
+Function AnimSetName(Int RequestID, String AnimName) Global Native
+Bool Function AnimSetTag(Int RequestID, String Tag, Bool Add) Global Native
+Int Function AnimAddPosition(Int RequestID, Int PositionGender, String RaceKeyName, Int Cum) Global Native
+Function AnimCopy(Int RequestID, Int FromRequestID) Global Native
+Function AnimAddStage(Int RequestID, Int Position, String AnimationEvent) Global Native
+Function AnimSetStage(Int RequestID, Int Position, Int Stage, String AnimationEvent) Global Native
+String Function AnimStage(Int RequestID, Int Position, Int Stage) Global Native
 String Function ProxyName(Int RequestID) Global Native
 String[] Function ProxyTags(Int RequestID) Global Native
 Bool Function ProxyHasTag(Int RequestID, String Tag) Global Native
@@ -201,7 +217,7 @@ EndFunction
 
 sslBaseAnimation[] Function ProxiesFor(String[] Ids, String Tags, String Suppress, Bool RequireAll) Global
 	If !Ids || Ids.Length == 0
-		Return None
+		Return NoAnims()
 	EndIf
 	sslBaseAnimation[] out = sslUtility.AnimationArray(Ids.Length)
 	Int i = 0
@@ -218,6 +234,7 @@ sslBaseAnimation[] Function FindAnims(Int ActorCount, String Tags, String Suppre
 		If ids.Length > 0
 			Return ProxiesFor(ids, Tags, Suppress, RequireAll)
 		EndIf
+		Return NoAnims()
 	EndIf
 	Return Requested(ActorCount, Tags, Suppress, RequireAll)
 EndFunction
@@ -347,7 +364,7 @@ Int Function StartCalmed(Actor[] Positions, Int RequestID, Actor Victim, Bool Al
 	EndIf
 	If sceneId == ""
 		sorted = SortActors(Positions, ActorArray(None, None, None, None, None))
-		sceneId = OLibrary.GetRandomSceneSuperloadCSV(sorted, SceneTagBlacklist = "idle")
+		sceneId = FirstStage(OLibrary.GetRandomSceneSuperloadCSV(sorted, SceneTagBlacklist = "idle,intro"))
 		If sceneId != ""
 			Debug.Trace("[SexLabAdapter] request " + RequestID + " matched no tagged query; using any scene: " + sceneId)
 			Return StartThread(Positions, sorted, Victim, sceneId, AllowBed, Hooks, RequestID, ReservedThread)
@@ -403,6 +420,11 @@ Function AdvanceScene(Int ThreadID, Bool Backwards) Global
 	If Backwards || ostimId < 0
 		Return
 	EndIf
+	sslBaseAnimation[] forced = (ThreadQuest(ThreadID) as sslThreadModel).FUForced
+	If forced
+		SwitchAnimation(ThreadID, forced, -1)
+		Return
+	EndIf
 	String current = OThread.GetScene(ostimId)
 	Actor[] actors = ThreadOStimActors(ThreadID)
 	String[] q = SceneQuery(ThreadRequest(ThreadID), ThreadVictim(ThreadID) != None)
@@ -421,57 +443,135 @@ Function AdvanceScene(Int ThreadID, Bool Backwards) Global
 	EndWhile
 EndFunction
 
-String Function FindScene(Actor[] Actors, String[] q, Int i) Global
-	Return OLibrary.GetRandomSceneSuperloadCSV(Actors, AnySceneTag = q[i], AllSceneTags = q[i + 1], SceneTagBlacklist = q[i + 2], AnyActionType = q[i + 3], AllActionTypes = q[i + 4], ActionBlacklistTypes = q[i + 5])
+Bool Function HasScene(sslBaseAnimation[] Anims) Global
+	Return Anims && Anims[0] && ProxyScene(Anims[0].RequestID) != ""
 EndFunction
 
-; Moves a running thread to a scene from the list a mod forced on it (SetForcedAnimations). Index picks that entry; -1
-; or an entry that doesn't suit the actors picks any that does. KeepIfListed leaves the scene alone when it is already
-; in the list. Scenes that need furniture are skipped unless the thread has some, and the other way round.
-Function SwitchScene(Int ThreadID, Int Index, Bool KeepIfListed) Global
-	Int ostimId = ThreadOStimId(ThreadID)
-	If ostimId < 0 || !ThreadRunning(ThreadID)
-		Return
+; What SL's Animations property holds: the forced list, else the list the scene started from, else the current scene.
+sslBaseAnimation[] Function ThreadAnimations(Int ThreadID) Global
+	sslThreadModel thread = ThreadQuest(ThreadID) as sslThreadModel
+	If HasScene(thread.FUForced)
+		Return thread.FUForced
+	ElseIf HasScene(thread.FUAnims)
+		Return thread.FUAnims
 	EndIf
-	String[] listed = sslUtility.ClearEmpty(StringUtil.Split(ThreadGetVar(ThreadID, "scenes"), ","))
-	If listed.Length == 0
-		Return
+	sslBaseAnimation current = ThreadAnimation(ThreadID)
+	If !current
+		Return NoAnims()
+	EndIf
+	sslBaseAnimation[] out = new sslBaseAnimation[1]
+	out[0] = current
+	Return out
+EndFunction
+
+; The list SetAnimation picks from. Unlike ThreadAnimations it keeps tag requests, which find a scene when picked.
+sslBaseAnimation[] Function SwitchList(Int ThreadID) Global
+	sslThreadModel thread = ThreadQuest(ThreadID) as sslThreadModel
+	If thread.FUForced
+		Return thread.FUForced
+	EndIf
+	Return thread.FUAnims
+EndFunction
+
+; A scene on furniture only fits a thread that is on that furniture, and the other way round.
+Bool Function SceneFitsPlace(Int OStimID, String SceneID) Global
+	String wanted = SceneFurniture(SceneID)
+	ObjectReference place = OThread.GetFurniture(OStimID)
+	If wanted == ""
+		Return !place || FurnitureIsA(place, "bed")
+	EndIf
+	Return place && FurnitureIsA(place, wanted)
+EndFunction
+
+; Warps, because navigating plays the scenes on the way and reports each one as an animation change.
+Bool Function SwitchAnimation(Int ThreadID, sslBaseAnimation[] Anims, Int Index) Global
+	Int ostimId = ThreadOStimId(ThreadID)
+	If ostimId < 0 || !Anims
+		Return False
 	EndIf
 	String current = OThread.GetScene(ostimId)
-	String lowerListed = LowerCase(ThreadGetVar(ThreadID, "scenes"))
-	If KeepIfListed && CsvHas(lowerListed, LowerCase(current))
-		Return
+	Int at = Index
+	If at < 0 || at >= Anims.Length
+		at = Utility.RandomInt(0, Anims.Length - 1)
 	EndIf
-	; OStim walks to the target through other scenes. While it does, a listed target counts as being there, so the
-	; scenes on the way neither start a second switch nor cancel this one.
-	String pending = ThreadGetVar(ThreadID, "switchto")
-	If KeepIfListed && pending != "" && CsvHas(lowerListed, LowerCase(pending)) && Utility.GetCurrentRealTime() - (ThreadGetVar(ThreadID, "switchtime") as Float) < 15.0
-		Return
-	EndIf
-	String[] suited = ScenesForActors(listed, ThreadOStimActors(ThreadID))
-	Bool onFurniture = OThread.GetFurniture(ostimId) != None
-	String[] usable = Utility.CreateStringArray(0)
-	Int i = 0
-	While i < suited.Length
-		If suited[i] != current && (SceneFurniture(suited[i]) != "") == onFurniture
-			usable = sslUtility.PushString(suited[i], usable)
+	Int left = Anims.Length
+	While left > 0
+		If Anims[at]
+			String next = SceneForThread(ThreadID, ostimId, Anims[at].RequestID)
+			If next != "" && next != current
+				Debug.Trace("[SexLabAdapter] Thread " + ThreadID + " switches to " + next)
+				OThread.WarpTo(ostimId, next)
+				Return True
+			EndIf
 		EndIf
-		i += 1
+		at = (at + 1) % Anims.Length
+		left -= 1
 	EndWhile
-	If usable.Length == 0
-		Debug.Trace("[SexLabAdapter] Thread " + ThreadID + ": none of the forced scenes suit its actors, staying in " + current)
+	Debug.Trace("[SexLabAdapter] Thread " + ThreadID + " stays in " + current + "; none of the " + Anims.Length + " requested animations is another scene that fits")
+	Return False
+EndFunction
+
+; Empty for an animation that names neither a scene nor tags (any scene would match it), and for a registered one
+; without its own scene (its tags describe an animation that isn't there).
+String Function SceneForThread(Int ThreadID, Int OStimID, Int RequestID) Global
+	String wanted = ProxyScene(RequestID)
+	If wanted != ""
+		String[] fits = ScenesForThread(Utility.CreateStringArray(1, wanted), ThreadID)
+		If fits.Length > 0 && SceneFitsPlace(OStimID, wanted)
+			Return wanted
+		EndIf
+		Return ""
+	EndIf
+	String[] tags = ProxyTags(RequestID)
+	If tags.Length == 0 || AnimIsRegistered(RequestID)
+		Return ""
+	EndIf
+	Actor[] actors = ThreadOStimActors(ThreadID)
+	String[] q = SceneQuery(RequestID, ThreadVictim(ThreadID) != None)
+	Int i = 0
+	While i + 5 < q.Length
+		String found = FindScene(actors, q, i)
+		If found != "" && SceneFitsPlace(OStimID, found)
+			Return found
+		EndIf
+		i += 6
+	EndWhile
+	Return ""
+EndFunction
+
+; OStim can't add or remove actors on request, so only a new order of the same actors is accepted.
+Function ChangeActors(Int ThreadID, Actor[] NewPositions) Global
+	Quest threadRef = ThreadQuest(ThreadID)
+	If !ThreadReorder(ThreadID, NewPositions)
+		Debug.Trace("[SexLabAdapter] Thread " + ThreadID + ": ChangeActors ignored, not the same actors")
 		Return
 	EndIf
-	String target = ""
-	If Index >= 0 && Index < listed.Length && usable.Find(listed[Index]) >= 0
-		target = listed[Index]
-	Else
-		target = usable[Utility.RandomInt(0, usable.Length - 1)]
+	sslThreadController thread = threadRef as sslThreadController
+	thread.SendThreadEvent("ActorChangeStart")
+	ReplaceActors(threadRef, ThreadActors(ThreadID))
+	If thread.FUForced
+		SwitchAnimation(ThreadID, thread.FUForced, -1)
 	EndIf
-	Debug.Trace("[SexLabAdapter] Thread " + ThreadID + ": switching from " + current + " to forced scene " + target)
-	ThreadSetVar(ThreadID, "switchto", target)
-	ThreadSetVar(ThreadID, "switchtime", Utility.GetCurrentRealTime() as String)
-	OThread.NavigateTo(ostimId, target)
+	thread.SendThreadEvent("ActorChangeEnd")
+EndFunction
+
+; Assigning None to an array property logs a cast error.
+sslBaseAnimation[] Function NoAnims() Global
+	sslBaseAnimation[] empty
+	Return empty
+EndFunction
+
+Function ClearThread(Int ThreadID, String NewState) Global
+	sslThreadController thread = ThreadQuest(ThreadID) as sslThreadController
+	If thread
+		thread.FUAnims = NoAnims()
+		thread.FUForced = NoAnims()
+		thread.GoToState(NewState)
+	EndIf
+EndFunction
+
+String Function FindScene(Actor[] Actors, String[] q, Int i) Global
+	Return FirstStage(OLibrary.GetRandomSceneSuperloadCSV(Actors, AnySceneTag = q[i], AllSceneTags = q[i + 1], SceneTagBlacklist = q[i + 2], AnyActionType = q[i + 3], AllActionTypes = q[i + 4], ActionBlacklistTypes = q[i + 5]))
 EndFunction
 
 Function SendSimpleEvent(String EventName) Global
@@ -483,16 +583,15 @@ EndFunction
 
 ; SL stops every scene on load before it reports the load, so clients get both. The wait lets them re-register first.
 Function OnGameLoaded() Global
-	Utility.Wait(1.0)
-	; A save made during a scene keeps its controller in the Animating state.
 	Int tid = 0
 	While tid < 15
-		sslThreadController controller = ThreadQuest(tid) as sslThreadController
-		If controller && !ThreadRunning(tid) && controller.GetState() != ""
-			controller.GoToState("")
+		If !ThreadBusy(tid)
+			ReplaceActors(ThreadQuest(tid), ActorArray(None, None, None, None, None))
+			ClearThread(tid, "Unlocked")
 		EndIf
 		tid += 1
 	EndWhile
+	Utility.Wait(1.0)
 	SendSimpleEvent("SexLabStoppedActive")
 	SendSimpleEvent("SexLabGameLoaded")
 	SLAdapterCompat.ResumeListeners()
@@ -524,19 +623,20 @@ Function ClearActorAlias(ReferenceAlias slot) Global
 EndFunction
 
 Function ReplaceActors(Quest ThreadQuest, Actor[] Actors) Global
+	; Clears every changed slot before filling any: clearing an actor's old slot removes the faction its new one gave.
 	Int i = 0
-	While i < 5
-		ReferenceAlias slot = ThreadQuest.GetAlias(i + 1) as ReferenceAlias
+	While i < 10
+		ReferenceAlias slot = ThreadQuest.GetAlias(i % 5 + 1) as ReferenceAlias
 		If slot
 			Actor who = None
-			If i < Actors.Length
-				who = Actors[i]
+			If i % 5 < Actors.Length
+				who = Actors[i % 5]
 			EndIf
-			If slot.GetActorReference() != who
-				If slot.GetActorReference()
+			Actor held = slot.GetActorReference()
+			If held != who
+				If i < 5 && held
 					ClearActorAlias(slot)
-				EndIf
-				If who
+				ElseIf i >= 5 && who
 					slot.ForceRefTo(who)
 				EndIf
 			EndIf
@@ -564,9 +664,10 @@ Function OnThreadStart(Quest ThreadQuest, Actor[] Actors, Bool LeadIn) Global
 	ThreadSetVar(tid, "ended", "")
 	ThreadSetVar(tid, "history", OThread.GetScene(ThreadOStimId(tid)))
 	thread.LeadIn = LeadIn
-	thread.GoToState("Animating")
+	thread.GoToState("Prepare")
 	RunHooks(thread, 0)
 	thread.SendThreadEvent("AnimationStarting")
+	thread.GoToState("Animating")
 	thread.SendThreadEvent("AnimationStart")
 	If LeadIn
 		thread.SendThreadEvent("LeadInStart")
@@ -580,7 +681,9 @@ EndFunction
 Function OnThreadEnd(Quest ThreadQuest, String FinishEvent) Global
 	sslThreadController thread = ThreadQuest as sslThreadController
 	Int tid = ThreadIdOf(ThreadQuest)
-	thread.GoToState("")
+	If !ThreadBusy(tid)
+		thread.GoToState("Ending")
+	EndIf
 	ThreadSetVar(tid, "ended", Utility.GetCurrentRealTime() as String)
 	RecordThreadStats(tid)
 	RunHooks(thread, 2)
@@ -601,6 +704,9 @@ Function OnThreadEnd(Quest ThreadQuest, String FinishEvent) Global
 		EndIf
 		i += 1
 	EndWhile
+	If !ThreadBusy(tid)
+		ClearThread(tid, "Unlocked")
+	EndIf
 EndFunction
 
 Form[] Function StripMask(Actor ActorRef, Int Mask, Bool Weapons, Bool RespectFlags) Global
@@ -917,6 +1023,10 @@ String Function StatisticKey(Int Id) Global
 		Return ""
 	EndIf
 	Return keys[Id]
+EndFunction
+
+Bool Function IsSkillName(String Name) Global
+	Return StringIndex(SkillNameList(), Name) >= 0
 EndFunction
 
 Float Function SkillGet(Actor ActorRef, String Name) Global
@@ -1316,8 +1426,9 @@ sslThreadHook[] Function LegacyHooks() Global
 EndFunction
 
 sslThreadHook[] Function LegacyHookArray(Int n) Global
+	sslThreadHook[] nothing
 	If n <= 0
-		Return None
+		Return nothing
 	ElseIf n == 1
 		Return new sslThreadHook[1]
 	ElseIf n == 2

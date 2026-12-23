@@ -3,4 +3,4 @@
 *.user
 .vs/
 docs
-/extern
+/tests/

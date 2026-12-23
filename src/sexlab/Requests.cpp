@@ -4,7 +4,7 @@ namespace Requests
 {
     namespace
     {
-        constexpr std::size_t kMaxRequests = 512;
+        constexpr std::size_t kMaxRequests = 2048;
 
         std::mutex lock;
         std::int32_t nextId{ 1 };
@@ -123,10 +123,66 @@ namespace Requests
         std::scoped_lock guard{ lock };
         const auto id = nextId++;
         requests.emplace(id, std::move(a_request));
-        while (requests.size() > kMaxRequests) {
-            requests.erase(requests.begin());
+        for (auto it = requests.begin(); requests.size() > kMaxRequests && it != requests.end();) {
+            it = it->second.Registered() ? std::next(it) : requests.erase(it);
         }
         return id;
+    }
+
+    std::int32_t FindRegistered(const std::function<bool(const Request&)>& a_match)
+    {
+        std::scoped_lock guard{ lock };
+        for (const auto& [id, request] : requests) {
+            if (request.Registered() && a_match(request)) {
+                return id;
+            }
+        }
+        return 0;
+    }
+
+    std::int32_t FindToken(std::string_view a_token)
+    {
+        return FindRegistered([&](const Request& a_request) { return _stricmp(a_request.token.c_str(), std::string{ a_token }.c_str()) == 0; });
+    }
+
+    std::vector<std::int32_t> FindOwned(RE::FormID a_owner)
+    {
+        std::vector<std::int32_t> out;
+        std::scoped_lock guard{ lock };
+        for (const auto& [id, request] : requests) {
+            if (request.Registered() && request.owner == a_owner) {
+                out.push_back(id);
+            }
+        }
+        return out;
+    }
+
+    std::int32_t Register(std::string_view a_token, RE::FormID a_owner)
+    {
+        if (a_token.empty() || a_owner == 0 || FindToken(a_token) != 0) {
+            return 0;
+        }
+        Request request;
+        request.token = a_token;
+        request.owner = a_owner;
+        return Add(std::move(request));
+    }
+
+    void Remove(std::int32_t a_id)
+    {
+        std::scoped_lock guard{ lock };
+        requests.erase(a_id);
+    }
+
+    bool Edit(std::int32_t a_id, const std::function<void(Request&)>& a_change)
+    {
+        std::scoped_lock guard{ lock };
+        const auto it = requests.find(a_id);
+        if (it == requests.end() || !it->second.Registered()) {
+            return false;
+        }
+        a_change(it->second);
+        return true;
     }
 
     std::optional<Request> Get(std::int32_t a_id)
@@ -142,7 +198,7 @@ namespace Requests
     void Save(SKSE::SerializationInterface* a_intfc)
     {
         std::scoped_lock guard{ lock };
-        if (!a_intfc->OpenRecord('REQS', 3)) {
+        if (!a_intfc->OpenRecord('REQS', 4)) {
             return;
         }
         a_intfc->WriteRecordData(nextId);
@@ -156,12 +212,49 @@ namespace Requests
             WriteList(a_intfc, req.suppress);
             WriteList(a_intfc, req.contexts);
             WriteString(a_intfc, req.scene);
+            WriteString(a_intfc, req.token);
+            if (!req.Registered()) {
+                continue;
+            }
+            WriteString(a_intfc, req.name);
+            a_intfc->WriteRecordData(req.owner);
+            a_intfc->WriteRecordData(static_cast<std::uint32_t>(req.positions.size()));
+            for (const auto& pos : req.positions) {
+                a_intfc->WriteRecordData(pos.gender);
+                WriteString(a_intfc, pos.raceKey);
+                a_intfc->WriteRecordData(pos.cum);
+                WriteList(a_intfc, pos.stages);
+            }
+        }
+    }
+
+    namespace
+    {
+        bool ReadRegistration(SKSE::SerializationInterface* a_intfc, Request& a_req)
+        {
+            if (!ReadString(a_intfc, a_req.token)) {
+                return false;
+            }
+            if (!a_req.Registered()) {
+                return true;
+            }
+            std::uint32_t count = 0;
+            if (!ReadString(a_intfc, a_req.name) || !a_intfc->ReadRecordData(a_req.owner) || !a_intfc->ReadRecordData(count)) {
+                return false;
+            }
+            a_req.positions.resize(count);
+            for (auto& pos : a_req.positions) {
+                if (!a_intfc->ReadRecordData(pos.gender) || !ReadString(a_intfc, pos.raceKey) || !a_intfc->ReadRecordData(pos.cum) || !ReadList(a_intfc, pos.stages)) {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 
     void Load(SKSE::SerializationInterface* a_intfc, std::uint32_t a_version, std::uint32_t)
     {
-        if (a_version != 2 && a_version != 3) {
+        if (a_version < 2 || a_version > 4) {
             return;
         }
         std::scoped_lock guard{ lock };
@@ -175,9 +268,13 @@ namespace Requests
             Request req;
             if (!a_intfc->ReadRecordData(id) || !a_intfc->ReadRecordData(req.actorCount) || !a_intfc->ReadRecordData(req.requireAll) ||
                 !ReadList(a_intfc, req.tags) || !ReadList(a_intfc, req.optional) || !ReadList(a_intfc, req.suppress) || !ReadList(a_intfc, req.contexts) ||
-                (a_version >= 3 && !ReadString(a_intfc, req.scene))) {
+                (a_version >= 3 && !ReadString(a_intfc, req.scene)) || (a_version >= 4 && !ReadRegistration(a_intfc, req))) {
                 logger::error("Requests: co-save read failed at {}", i);
                 return;
+            }
+            // The mod that registered it is gone.
+            if (req.Registered() && !a_intfc->ResolveFormID(req.owner, req.owner)) {
+                continue;
             }
             requests.emplace(id, std::move(req));
         }

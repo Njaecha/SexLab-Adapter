@@ -17,7 +17,13 @@ FUNCTIONS = {
     "SexLabFramework.GetStringVer": ["Return SexLabUtil.GetStringVer()"],
     "SexLabFramework.GetAnimationsByTags": ['Return SexLabInterface.FindAnims(ActorCount, Tags, TagSuppress, RequireAll, "", -1, -1, 0)'],
     "SexLabFramework.GetAnimationsByTag": ['Return SexLabInterface.FindAnims(ActorCount, sslUtility.MakeArgs(",", Tag1, Tag2, Tag3), TagSuppress, RequireAll, "", -1, -1, 0)'],
-    "SexLabFramework.StartSex": ["Return SexLabInterface.Start(Positions, SexLabInterface.RequestOf(Anims), Victim, AllowBed, Hook, -1, SexLabInterface.ScenesOf(Anims))"],
+    "SexLabFramework.StartSex": [
+        "Int tid = SexLabInterface.Start(Positions, SexLabInterface.RequestOf(Anims), Victim, AllowBed, Hook, -1, SexLabInterface.ScenesOf(Anims))",
+        "If tid >= 0",
+        "\t(SexLabInterface.ThreadQuest(tid) as sslThreadModel).FUAnims = Anims",
+        "EndIf",
+        "Return tid",
+    ],
     "SexLabFramework.QuickStart": [
         "Actor[] positions = SexLabInterface.ActorArray(Actor1, Actor2, Actor3, Actor4, Actor5)",
         'sslBaseAnimation[] anims = SexLabInterface.Requested(positions.Length, AnimationTags, "", False)',
@@ -96,6 +102,7 @@ FUNCTIONS = {
         "If threadId < 0",
         "\tReturn None",
         "EndIf",
+        'SexLabInterface.ClearThread(threadId, "Making")',
         "Return SexLabInterface.ThreadQuest(threadId) as sslThreadModel",
     ],
     "sslThreadModel.AddActor": ["Return SexLabInterface.BuilderAddActor(tid, ActorRef, IsVictim)"],
@@ -113,11 +120,27 @@ FUNCTIONS = {
         "EndWhile",
         "Return True",
     ],
-    # On a running thread the new list also moves the scene, unless the current scene is already in it.
-    "sslThreadModel.SetAnimations": ["SexLabInterface.BuilderSetRequest(tid, SexLabInterface.RequestOf(AnimationList), False)", 'SexLabInterface.ThreadSetVar(tid, "scenes", SexLabInterface.ScenesOf(AnimationList))', "SexLabInterface.SwitchScene(tid, -1, True)"],
-    "sslThreadModel.SetForcedAnimations": ["SexLabInterface.BuilderSetRequest(tid, SexLabInterface.RequestOf(AnimationList), False)", 'SexLabInterface.ThreadSetVar(tid, "scenes", SexLabInterface.ScenesOf(AnimationList))', "SexLabInterface.SwitchScene(tid, -1, True)"],
+    "sslThreadModel.SetAnimations": [
+        "If !AnimationList",
+        "\tReturn",
+        "EndIf",
+        "FUAnims = AnimationList",
+        "If !FUForced",
+        "\tSexLabInterface.BuilderSetRequest(tid, SexLabInterface.RequestOf(AnimationList), False)",
+        '\tSexLabInterface.ThreadSetVar(tid, "scenes", SexLabInterface.ScenesOf(AnimationList))',
+        "EndIf",
+    ],
+    "sslThreadModel.SetForcedAnimations": [
+        "If !AnimationList",
+        "\tReturn",
+        "EndIf",
+        "FUForced = AnimationList",
+        "SexLabInterface.BuilderSetRequest(tid, SexLabInterface.RequestOf(AnimationList), False)",
+        'SexLabInterface.ThreadSetVar(tid, "scenes", SexLabInterface.ScenesOf(AnimationList))',
+    ],
     "sslThreadModel.AddAnimation": [
         "If AddAnimation",
+        "\tFUAnims = sslUtility.PushAnimation(AddAnimation, FUAnims)",
         "\tSexLabInterface.BuilderSetRequest(tid, AddAnimation.RequestID, !ForceTo)",
         '\tSexLabInterface.ThreadSetVar(tid, "scenes", SexLabInterface.CsvAdd(SexLabInterface.ThreadGetVar(tid, "scenes"), SexLabInterface.ProxyScene(AddAnimation.RequestID)))',
         "EndIf",
@@ -127,6 +150,10 @@ FUNCTIONS = {
     "sslThreadModel.SetBedding": ["SexLabInterface.BuilderSetAllowBed(tid, flag >= 0)"],
     "sslThreadModel.Initialize": [
         "SexLabInterface.BuilderReset(tid)",
+        "If !SexLabInterface.ThreadRunning(tid)",
+        "\tFUAnims = SexLabInterface.NoAnims()",
+        "\tFUForced = SexLabInterface.NoAnims()",
+        "EndIf",
         "Int i = 1",
         "While i <= 5",
         "\tsslActorAlias slot = (Self as Quest).GetAlias(i) as sslActorAlias",
@@ -141,6 +168,7 @@ FUNCTIONS = {
         "Int threadId = tid",
         'Int started = SexLabInterface.Start(SexLabInterface.BuilderActors(threadId), SexLabInterface.BuilderRequest(threadId), SexLabInterface.BuilderVictim(threadId), SexLabInterface.BuilderAllowBed(threadId), SexLabInterface.BuilderHooks(threadId), threadId, SexLabInterface.ThreadGetVar(threadId, "scenes"))',
         "If started < 0",
+        '\tSexLabInterface.ClearThread(threadId, "Unlocked")',
         "\tReturn None",
         "EndIf",
         "Return (Self as Quest) as sslThreadController",
@@ -261,6 +289,7 @@ PROPERTIES.update({
     "sslThreadModel.Victims": ["Return SexLabInterface.ThreadVictims(tid)"],
     "sslThreadModel.IsAggressive": ["Return SexLabInterface.ThreadIsAggressive(tid)"],
     "sslThreadModel.Animation": ["Return SexLabInterface.ThreadAnimation(tid)"],
+    "sslThreadModel.Animations": ["Return SexLabInterface.ThreadAnimations(tid)"],
     "sslThreadModel.StartingAnimation": ["Return SexLabInterface.ThreadAnimation(tid)"],
     "sslBaseObject.Name": [
         'If FUName != ""',
@@ -274,6 +303,16 @@ PROPERTIES.update({
     ],
 })
 
+SETTERS = {
+    "sslBaseObject.Name": [
+        "sslBaseAnimation anim = Self as sslBaseAnimation",
+        "If anim && SexLabInterface.AnimIsRegistered(anim.RequestID)",
+        "\tSexLabInterface.AnimSetName(anim.RequestID, aValue)",
+        "Else",
+        "\tFUName = aValue",
+        "EndIf",
+    ],
+}
 
 EXTRA = {
     "sslBaseObject": [

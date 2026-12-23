@@ -57,6 +57,14 @@ namespace Papyrus
                 if (auto* property = object->GetProperty("RequestID")) {
                     property->SetSInt(id);
                 }
+                if (const auto request = id > 0 ? Requests::Get(id) : std::nullopt; request && request->Registered()) {
+                    if (auto* property = object->GetProperty("Registry")) {
+                        property->SetString(request->token);
+                    }
+                    if (auto* property = object->GetProperty("Enabled")) {
+                        property->SetBool(true);
+                    }
+                }
                 a_result.SetObject(object);
                 return true;
             }
@@ -204,10 +212,34 @@ namespace Papyrus
             }
         }
 
+        std::optional<Requests::Request> Registration(std::int32_t a_id)
+        {
+            auto request = a_id > 0 ? Requests::Get(a_id) : std::nullopt;
+            return request && request->Registered() ? request : std::nullopt;
+        }
+
+        // A registered animation plays through the OStim scene of the same name, if one is installed.
+        std::string RegisteredScene(const Requests::Request& a_request)
+        {
+            auto scene = Scenes::FindByName(a_request.token);
+            return scene.empty() && !a_request.name.empty() ? Scenes::FindByName(a_request.name) : scene;
+        }
+
+        const Requests::Position* RegisteredPosition(const Requests::Request& a_request, std::int32_t a_position)
+        {
+            return a_position >= 0 && a_position < static_cast<std::int32_t>(a_request.positions.size()) ? &a_request.positions[a_position] : nullptr;
+        }
+
+        // The registered animation whose scene the thread is playing, else a proxy that follows the thread.
         std::int32_t ThreadProxyId(std::int32_t a_tid)
         {
             const auto serial = Threads::GetSerial(a_tid);
-            return serial > 0 ? -serial : 0;
+            if (serial <= 0) {
+                return 0;
+            }
+            const auto scene = Scenes::Lower(Threads::GetScene(a_tid));
+            const auto registered = scene.empty() ? 0 : Requests::FindRegistered([&](const Requests::Request& a_request) { return RegisteredScene(a_request) == scene; });
+            return registered > 0 ? registered : -serial;
         }
 
         std::optional<Scenes::Scene> ProxySceneData(std::int32_t a_id)
@@ -341,6 +373,9 @@ namespace Papyrus
 
         RE::BSFixedString ProxyName(RE::StaticFunctionTag*, std::int32_t a_id)
         {
+            if (const auto registered = Registration(a_id)) {
+                return registered->name;
+            }
             if (const auto scene = ProxySceneData(a_id)) {
                 return scene->name;
             }
@@ -374,11 +409,17 @@ namespace Papyrus
                 return tid >= 0 ? Threads::GetScene(tid) : std::string{};
             }
             const auto request = Requests::Get(a_id);
+            if (request && request->Registered()) {
+                return RegisteredScene(*request);
+            }
             return request ? request->scene : std::string{};
         }
 
         std::int32_t ProxyActorCount(RE::StaticFunctionTag*, std::int32_t a_id)
         {
+            if (const auto registered = Registration(a_id)) {
+                return static_cast<std::int32_t>(registered->positions.size());
+            }
             if (const auto scene = ProxySceneData(a_id)) {
                 return static_cast<std::int32_t>(scene->positions.size());
             }
@@ -392,6 +433,10 @@ namespace Papyrus
 
         std::int32_t ProxyGender(RE::StaticFunctionTag*, std::int32_t a_id, std::int32_t a_position)
         {
+            if (const auto registered = Registration(a_id)) {
+                const auto* pos = RegisteredPosition(*registered, a_position);
+                return pos ? pos->gender : -1;
+            }
             if (const auto scene = ProxySceneData(a_id); scene && a_position >= 0 && a_position < static_cast<std::int32_t>(scene->positions.size())) {
                 return SceneGender(scene->positions[a_position]);
             }
@@ -405,6 +450,10 @@ namespace Papyrus
 
         RE::BSFixedString ProxyRaceKey(RE::StaticFunctionTag*, std::int32_t a_id, std::int32_t a_position)
         {
+            if (const auto registered = Registration(a_id)) {
+                const auto* pos = RegisteredPosition(*registered, a_position);
+                return pos ? pos->raceKey : std::string{};
+            }
             if (const auto scene = ProxySceneData(a_id); scene && a_position >= 0 && a_position < static_cast<std::int32_t>(scene->positions.size())) {
                 return scene->positions[a_position].raceKey;
             }
@@ -547,8 +596,41 @@ namespace Papyrus
             return out;
         }
 
+        // A running thread keeps its actor order, so each scene position must also suit the actor who holds it.
+        std::vector<std::string> ScenesForThread(RE::StaticFunctionTag* a_tag, std::vector<std::string> a_ids, std::int32_t a_tid)
+        {
+            const auto actors = Threads::GetOStimActors(a_tid);
+            auto out = ScenesForActors(a_tag, std::move(a_ids), actors);
+            std::erase_if(out, [&](const std::string& a_id) {
+                const auto scene = Scenes::Get(a_id);
+                if (!scene || scene->positions.size() != actors.size()) {
+                    return true;
+                }
+                for (std::size_t i = 0; i < actors.size(); ++i) {
+                    const auto& pos = scene->positions[i];
+                    const auto sex = Actors::Sex(actors[i]);
+                    if (!pos.raceKey.empty() || sex >= 3) {
+                        if (sex < 3 || Scenes::Lower(pos.raceKey) != Scenes::Lower(Actors::GetRaceKey(actors[i]->GetRace()))) {
+                            return true;
+                        }
+                    } else if ((pos.sex == "female" && sex == 0) || (pos.sex == "male" && sex == 1)) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+            return out;
+        }
+
+        bool ThreadReorder(RE::StaticFunctionTag*, std::int32_t a_tid, std::vector<RE::Actor*> a_actors)
+        {
+            std::erase(a_actors, nullptr);
+            return Threads::ReorderActors(a_tid, a_actors);
+        }
+
         std::int32_t SceneTotal(RE::StaticFunctionTag*) { return static_cast<std::int32_t>(Scenes::Total()); }
         RE::BSFixedString SceneIdAt(RE::StaticFunctionTag*, std::int32_t a_index) { return a_index < 0 ? std::string{} : Scenes::IdAt(static_cast<std::size_t>(a_index)); }
+        RE::BSFixedString FirstStage(RE::StaticFunctionTag*, std::string a_id) { return Scenes::FirstStage(a_id); }
         std::int32_t SceneIndexOf(RE::StaticFunctionTag*, std::string a_id) { return Scenes::IndexOf(a_id); }
         RE::TESRace* RaceByEditorID(RE::StaticFunctionTag*, std::string a_id) { return RE::TESForm::LookupByEditorID<RE::TESRace>(a_id); }
         RE::BSFixedString RaceEditorID(RE::StaticFunctionTag*, RE::TESRace* a_race) { return a_race ? std::string{ a_race->GetFormEditorID() } : std::string{}; }
@@ -567,14 +649,124 @@ namespace Papyrus
 
         std::int32_t ProxyStageCount(RE::StaticFunctionTag*, std::int32_t a_id)
         {
+            if (const auto registered = Registration(a_id)) {
+                return registered->positions.empty() ? 0 : static_cast<std::int32_t>(registered->positions.front().stages.size());
+            }
             const auto tid = ProxyThread(a_id);
             return tid >= 0 ? Threads::GetStageCount(tid) : 1;
         }
 
         std::int32_t ProxyCum(RE::StaticFunctionTag*, std::int32_t a_id, std::int32_t a_position)
         {
+            if (const auto registered = Registration(a_id)) {
+                const auto* pos = RegisteredPosition(*registered, a_position);
+                return pos ? pos->cum : -1;
+            }
             const auto tid = ProxyThread(a_id);
             return tid >= 0 ? Threads::GetCumId(tid, a_position) : -1;
+        }
+
+        std::int32_t AnimRegister(RE::StaticFunctionTag*, std::string a_token, RE::TESForm* a_owner)
+        {
+            const auto id = a_owner ? Requests::Register(a_token, a_owner->GetFormID()) : 0;
+            if (id > 0) {
+                logger::info("Registered animation {} for {:08X}", a_token, a_owner->GetFormID());
+            } else {
+                logger::warn("Animation {} not registered: the token is empty or taken, or there is no owner", a_token);
+            }
+            return id;
+        }
+
+        std::int32_t AnimByToken(RE::StaticFunctionTag*, std::string a_token) { return a_token.empty() ? 0 : Requests::FindToken(a_token); }
+        bool AnimIsRegistered(RE::StaticFunctionTag*, std::int32_t a_id) { return Registration(a_id).has_value(); }
+        void AnimRelease(RE::StaticFunctionTag*, std::int32_t a_id) { Requests::Remove(a_id); }
+        std::vector<std::int32_t> AnimsOwnedBy(RE::StaticFunctionTag*, RE::TESForm* a_owner) { return a_owner ? Requests::FindOwned(a_owner->GetFormID()) : std::vector<std::int32_t>{}; }
+
+        void AnimSetName(RE::StaticFunctionTag*, std::int32_t a_id, std::string a_name)
+        {
+            Requests::Edit(a_id, [&](Requests::Request& a_request) { a_request.name = a_name; });
+        }
+
+        // Stored in lower case, as every other request tag is.
+        bool AnimSetTag(RE::StaticFunctionTag*, std::int32_t a_id, std::string a_tag, bool a_add)
+        {
+            const auto tag = Lower(a_tag);
+            bool changed = false;
+            Requests::Edit(a_id, [&](Requests::Request& a_request) {
+                const bool has = std::ranges::find(a_request.tags, tag) != a_request.tags.end();
+                changed = !tag.empty() && has != a_add;
+                if (changed && a_add) {
+                    a_request.tags.push_back(tag);
+                } else if (changed) {
+                    std::erase(a_request.tags, tag);
+                }
+            });
+            return changed;
+        }
+
+        std::int32_t AnimAddPosition(RE::StaticFunctionTag*, std::int32_t a_id, std::int32_t a_gender, std::string a_raceKey, std::int32_t a_cum)
+        {
+            std::int32_t index = -1;
+            Requests::Edit(a_id, [&](Requests::Request& a_request) {
+                if (a_request.positions.size() < 5) {
+                    index = static_cast<std::int32_t>(a_request.positions.size());
+                    a_request.positions.push_back({ a_gender, a_raceKey, a_cum, {} });
+                    a_request.actorCount = index + 1;
+                }
+            });
+            return index;
+        }
+
+        // Copies what a_from holds into the registered animation a_id, which keeps its own token and owner.
+        void AnimCopy(RE::StaticFunctionTag*, std::int32_t a_id, std::int32_t a_from)
+        {
+            const auto source = Registration(a_from);
+            const auto scene = ProxySceneData(a_from);
+            const auto tags = ProxyTagList(a_from);
+            Requests::Edit(a_id, [&](Requests::Request& a_request) {
+                a_request.tags.clear();
+                for (const auto& tag : tags) {
+                    a_request.tags.push_back(Lower(tag));
+                }
+                a_request.positions.clear();
+                if (source) {
+                    a_request.name = source->name;
+                    a_request.positions = source->positions;
+                } else if (scene) {
+                    a_request.name = scene->name;
+                    for (const auto& pos : scene->positions) {
+                        a_request.positions.push_back({ SceneGender(pos), pos.raceKey, -1, {} });
+                    }
+                }
+                a_request.actorCount = static_cast<std::int32_t>(a_request.positions.size());
+            });
+        }
+
+        void AnimAddStage(RE::StaticFunctionTag*, std::int32_t a_id, std::int32_t a_position, std::string a_event)
+        {
+            Requests::Edit(a_id, [&](Requests::Request& a_request) {
+                if (!a_event.empty() && RegisteredPosition(a_request, a_position)) {
+                    a_request.positions[a_position].stages.push_back(a_event);
+                }
+            });
+        }
+
+        void AnimSetStage(RE::StaticFunctionTag*, std::int32_t a_id, std::int32_t a_position, std::int32_t a_stage, std::string a_event)
+        {
+            Requests::Edit(a_id, [&](Requests::Request& a_request) {
+                const auto* pos = RegisteredPosition(a_request, a_position);
+                if (pos && a_stage >= 1 && a_stage <= static_cast<std::int32_t>(pos->stages.size())) {
+                    a_request.positions[a_position].stages[a_stage - 1] = a_event;
+                }
+            });
+        }
+
+        // SL counts stages from 1.
+        RE::BSFixedString AnimStage(RE::StaticFunctionTag*, std::int32_t a_id, std::int32_t a_position, std::int32_t a_stage)
+        {
+            const auto registered = Registration(a_id);
+            const auto* pos = registered ? RegisteredPosition(*registered, a_position) : nullptr;
+            return pos && a_stage >= 1 && a_stage <= static_cast<std::int32_t>(pos->stages.size()) ? pos->stages[a_stage - 1] : std::string{};
         }
 
         std::int32_t OrgasmCount(RE::StaticFunctionTag*, std::int32_t a_tid, RE::Actor* a_actor) { return Threads::GetOrgasmCount(a_tid, a_actor); }
@@ -839,6 +1031,13 @@ namespace Papyrus
                     request.scene = id;
                     return Requests::Add(std::move(request));
                 }));
+            a_vm->BindNativeMethod(new ProxyFunction("AnimProxy",
+                { { "RequestID", RawType::kInt } },
+                animType,
+                [](const RE::BSScript::StackFrame& a_frame, std::uint32_t a_page) {
+                    const auto id = a_frame.GetStackFrameVariable(0, a_page).GetSInt();
+                    return Registration(id) ? id : 0;
+                }));
             a_vm->BindNativeMethod(new ProxyFunction("ThreadAnimation",
                 { { "ThreadID", RawType::kInt } },
                 animType,
@@ -924,10 +1123,13 @@ namespace Papyrus
         a_vm->RegisterFunction("SetSceneEnabled", kClass, SetSceneEnabled);
         a_vm->RegisterFunction("SceneTotal", kClass, SceneTotal);
         a_vm->RegisterFunction("ScenesForActors", kClass, ScenesForActors);
+        a_vm->RegisterFunction("ScenesForThread", kClass, ScenesForThread);
+        a_vm->RegisterFunction("ThreadReorder", kClass, ThreadReorder);
         a_vm->RegisterFunction("LowerCase", kClass, LowerCase);
         a_vm->RegisterFunction("ContainsText", kClass, ContainsText);
         a_vm->RegisterFunction("StartsWithText", kClass, StartsWithText);
         a_vm->RegisterFunction("SceneIdAt", kClass, SceneIdAt);
+        a_vm->RegisterFunction("FirstStage", kClass, FirstStage);
         a_vm->RegisterFunction("SceneIndexOf", kClass, SceneIndexOf);
         a_vm->RegisterFunction("RaceByEditorID", kClass, RaceByEditorID);
         a_vm->RegisterFunction("RaceEditorID", kClass, RaceEditorID);
@@ -941,6 +1143,18 @@ namespace Papyrus
         a_vm->RegisterFunction("ThreadCum", kClass, ThreadCum);
         a_vm->RegisterFunction("ProxyStageCount", kClass, ProxyStageCount);
         a_vm->RegisterFunction("ProxyCum", kClass, ProxyCum);
+        a_vm->RegisterFunction("AnimRegister", kClass, AnimRegister);
+        a_vm->RegisterFunction("AnimByToken", kClass, AnimByToken);
+        a_vm->RegisterFunction("AnimIsRegistered", kClass, AnimIsRegistered);
+        a_vm->RegisterFunction("AnimRelease", kClass, AnimRelease);
+        a_vm->RegisterFunction("AnimsOwnedBy", kClass, AnimsOwnedBy);
+        a_vm->RegisterFunction("AnimSetName", kClass, AnimSetName);
+        a_vm->RegisterFunction("AnimSetTag", kClass, AnimSetTag);
+        a_vm->RegisterFunction("AnimAddPosition", kClass, AnimAddPosition);
+        a_vm->RegisterFunction("AnimCopy", kClass, AnimCopy);
+        a_vm->RegisterFunction("AnimAddStage", kClass, AnimAddStage);
+        a_vm->RegisterFunction("AnimSetStage", kClass, AnimSetStage);
+        a_vm->RegisterFunction("AnimStage", kClass, AnimStage);
         a_vm->RegisterFunction("OrgasmCount", kClass, OrgasmCount);
         a_vm->RegisterFunction("SetOrgasmCount", kClass, SetOrgasmCount);
         a_vm->RegisterFunction("AggressorOrgasms", kClass, AggressorOrgasms);

@@ -328,16 +328,31 @@ FUNCTIONS = {
         EndWhile
         Return out
     """),
-    f"{M}.GetForcedAnimations": ["Return GetAnimations()"],
+    f"{M}.GetForcedAnimations": ["Return FUForced"],
     f"{M}.GetAnimations": body(f"""
+        If FUAnims
+            Return FUAnims
+        EndIf
         sslBaseAnimation anim = {I}.ThreadAnimation(tid)
         If !anim
             Return None
         EndIf
         Return sslUtility.PushAnimation(anim, None)
     """),
-    f"{M}.ClearForcedAnimations": [f"{I}.BuilderSetRequest(tid, 0, False)"],
-    f"{M}.ClearAnimations": [f"{I}.BuilderSetRequest(tid, 0, False)"],
+    f"{M}.ClearForcedAnimations": body(f"""
+        FUForced = {I}.NoAnims()
+        {I}.BuilderSetRequest(tid, {I}.RequestOf(FUAnims), False)
+        {I}.ThreadSetVar(tid, "scenes", {I}.ScenesOf(FUAnims))
+    """),
+    f"{M}.ClearAnimations": body(f"""
+        FUAnims = {I}.NoAnims()
+        If !FUForced
+            {I}.BuilderSetRequest(tid, 0, False)
+            {I}.ThreadSetVar(tid, "scenes", "")
+        EndIf
+    """),
+    f"{M}.SetAnimation": [f"{I}.SwitchAnimation(tid, {I}.SwitchList(tid), aid)"],
+    f"{M}.ChangeActors": [f"{I}.ChangeActors(tid, NewPositions)"],
     f"{M}.SetStartingAnimation": body(f"""
         If FirstAnimation
             {I}.BuilderSetRequest(tid, FirstAnimation.RequestID, False)
@@ -346,11 +361,9 @@ FUNCTIONS = {
     f"{M}.SetAnimationImpl": body(f"""
         If akAnimation
             {I}.BuilderSetRequest(tid, akAnimation.RequestID, False)
+            {I}.SwitchAnimation(tid, sslUtility.PushAnimation(akAnimation, None), 0)
         EndIf
     """),
-    # SexLab plays entry aid of the forced list, or a random one for -1. A random pick keeps a scene that is already
-    # in the list, so a mod that sets the list and then calls this doesn't move the scene twice.
-    f"{M}.SetAnimation": [f"{I}.SwitchScene(tid, aid, aid < 0)"],
     f"{M}.GetSetAnimationLegacyCast": [f"Return {I}.ThreadAnimation(tid)"],
     f"{M}.GetAnimationsLegacyCast": ["Return GetAnimations()"],
     f"{M}.FilterAnimations": ["Return 1"],
@@ -614,6 +627,7 @@ FUNCTIONS = {
     f"{SL}.IsSceneAnal": ['Return (Self as sslThreadModel).HasTag("Anal")'],
     f"{SL}.IsSceneOral": ['Return (Self as sslThreadModel).HasTag("Oral")'],
 
+    f"{C}.SetAnimation": ["Parent.SetAnimation(aid)"],
     f"{C}.ChangeAnimation": [f"{I}.AdvanceScene(tid, backwards)"],
     f"{C}.SLSO_Animating_GoToStage": body("""
         GoToStage(ToStage)
@@ -912,7 +926,7 @@ FUNCTIONS = {
 INERT = {
     f"{M}.{n}" for n in (
         "DisableRagdollEnd", "DisablePathToCenter", "ForcePathToCenter", "SetStartAnimationEvent", "SetEndAnimationEvent",
-        "ChangeActors", "SetLeadAnimations", "GetLeadAnimations", "ClearLeadAnimations", "DisableLeadIn", "SetLeadInScenes",
+        "SetLeadAnimations", "GetLeadAnimations", "ClearLeadAnimations", "DisableLeadIn", "SetLeadInScenes",
         "ClearLeadInScenes", "EndLeadIn", "SetTimers", "CenterOnObject", "CenterOnCoords", "Action", "HookAnimationStarting",
         "HookAnimationPrepare", "HookStageStart", "HookStageEnd", "HookAnimationEnding", "HookAnimationEnd", "SyncEvent",
         "SyncEventDone", "UpdateAdjustKey", "RemoveFade", "ApplyFade", "ResolveTimers", "SetTID", "InitShares", "FireAction",
@@ -965,14 +979,15 @@ INERT = {
     f"{SL}.{n}" for n in ("SetConfigsVRIK", "ModEnjoymentMult", "SetPathingFlag")
 }
 
+STATES = ("Making", "Prepare", "Animating", "Ending")
+
 EXTRA = {
-    # SexLab's controller is in this state while its scene plays, and mods wait for it with GetState().
-    # OnThreadStart and OnThreadEnd switch it.
     M: [
-        "State Animating",
-        "EndState",
+        "sslBaseAnimation[] Property FUAnims Auto Hidden",
+        "sslBaseAnimation[] Property FUForced Auto Hidden",
         "",
     ],
+    C: ["Auto State Unlocked", "EndState", ""] + [line for name in STATES for line in (f"State {name}", "EndState", "")],
     HOOK: [
         "Actor[] FUActorFilters",
         "String[] FUTagFilters",

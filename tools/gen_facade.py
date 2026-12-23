@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from safe_find import transform_block
-from facade_overrides import EXTENDS, FUNCTIONS, PROPERTIES, EXTRA, INERT
+from facade_overrides import EXTENDS, FUNCTIONS, PROPERTIES, SETTERS, EXTRA, INERT
 
 CLASSIC_SCRIPTS = [
     "SexLabFramework", "SexLabUtil", "sslActorAlias", "sslActorLibrary", "sslActorStats",
@@ -127,6 +127,24 @@ def neutral(ret):
     return NEUTRAL.get(ret.lower(), "Return None")
 
 
+def typed_none(lines):
+    """Returning None as an array logs a cast error, so return an unassigned array instead."""
+    out, header, kind = [], 0, None
+    for line in lines:
+        found = re.match(r"(\s*)(\w+\[\]) Function ", line)
+        if found:
+            header, kind = len(out) + 1, found
+        elif line.strip() == "EndFunction":
+            kind = None
+        elif kind and line.strip() == "Return None":
+            declared = f"{kind[1]}\t{kind[2]} nothing"
+            if out[header:header + 1] != [declared]:
+                out.insert(header, declared)
+            line = line.replace("None", "nothing")
+        out.append(line)
+    return out
+
+
 def emit(script):
     name = script["name"]
     extends = EXTENDS.get(name, script["extends"])
@@ -139,7 +157,10 @@ def emit(script):
         if key in PROPERTIES:
             out += [f"{p['type']} Property {p['name']} Hidden", f"\t{p['type']} Function Get()"]
             out += ["\t\t" + l for l in PROPERTIES[key]]
-            out += ["\tEndFunction", "EndProperty", ""]
+            out.append("\tEndFunction")
+            if key in SETTERS:
+                out += [f"\tFunction Set({p['type']} aValue)"] + ["\t\t" + l for l in SETTERS[key]] + ["\tEndFunction"]
+            out += ["EndProperty", ""]
         elif p["auto"]:
             out += [f"{p['type']} Property {p['name']} {p['rest']}", ""]
         else:
@@ -166,7 +187,7 @@ def emit(script):
         out += ["EndFunction", ""]
     if name in EXTRA:
         out += EXTRA[name]
-    return "\r\n".join(out) + "\r\n"
+    return "\r\n".join(typed_none(out)) + "\r\n"
 
 
 def write_coverage(contract, path):

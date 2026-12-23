@@ -444,20 +444,64 @@ FUNCTIONS = {
         EndWhile
         Return out
     """),
-    f"{S}.HasInt": ["Return HasStat(ActorRef, Stat)"],
-    f"{S}.HasFloat": ["Return HasStat(ActorRef, Stat)"],
+    f"{S}.HasInt": [f"Return HasStat(ActorRef, Stat) || ({I}.IsSkillName(Stat) && {I}.SkillGet(ActorRef, Stat) != 0.0)"],
+    f"{S}.HasFloat": [f"Return HasStat(ActorRef, Stat) || ({I}.IsSkillName(Stat) && {I}.SkillGet(ActorRef, Stat) != 0.0)"],
     f"{S}.HasStr": ["Return HasStat(ActorRef, Stat)"],
-    f"{S}.GetInt": ["Return GetStat(ActorRef, Stat) as Int"],
-    f"{S}.GetFloat": ["Return GetStat(ActorRef, Stat) as Float"],
+    f"{S}.GetInt": body(f"""
+        If {I}.IsSkillName(Stat)
+            Return {I}.SkillGet(ActorRef, Stat) as Int
+        EndIf
+        Return GetStat(ActorRef, Stat) as Int
+    """),
+    f"{S}.GetFloat": body(f"""
+        If {I}.IsSkillName(Stat)
+            Return {I}.SkillGet(ActorRef, Stat)
+        EndIf
+        Return GetStat(ActorRef, Stat) as Float
+    """),
     f"{S}.GetStr": ["Return GetStat(ActorRef, Stat)"],
-    f"{S}.SetInt": ["SetStat(ActorRef, Stat, Value as String)"],
-    f"{S}.SetFloat": ["SetStat(ActorRef, Stat, Value as String)"],
+    f"{S}.SetInt": body(f"""
+        If {I}.IsSkillName(Stat)
+            {I}.SkillSet(ActorRef, Stat, Value)
+        Else
+            SetStat(ActorRef, Stat, Value as String)
+        EndIf
+    """),
+    f"{S}.SetFloat": body(f"""
+        If {I}.IsSkillName(Stat)
+            {I}.SkillSet(ActorRef, Stat, Value)
+        Else
+            SetStat(ActorRef, Stat, Value as String)
+        EndIf
+    """),
     f"{S}.SetStr": ["SetStat(ActorRef, Stat, Value)"],
-    f"{S}.ClearInt": ["ClearStat(ActorRef, Stat)"],
-    f"{S}.ClearFloat": ["ClearStat(ActorRef, Stat)"],
+    f"{S}.ClearInt": body(f"""
+        If {I}.IsSkillName(Stat)
+            {I}.SkillSet(ActorRef, Stat, 0.0)
+        EndIf
+        ClearStat(ActorRef, Stat)
+    """),
+    f"{S}.ClearFloat": body(f"""
+        If {I}.IsSkillName(Stat)
+            {I}.SkillSet(ActorRef, Stat, 0.0)
+        EndIf
+        ClearStat(ActorRef, Stat)
+    """),
     f"{S}.ClearStr": ["ClearStat(ActorRef, Stat)"],
-    f"{S}.AdjustInt": ["AdjustBy(ActorRef, Stat, Amount)"],
-    f"{S}.AdjustFloat": ["FloatAdjustBy(ActorRef, Stat, Amount)"],
+    f"{S}.AdjustInt": body(f"""
+        If {I}.IsSkillName(Stat)
+            {I}.SkillAdjust(ActorRef, Stat, Amount)
+        Else
+            AdjustBy(ActorRef, Stat, Amount)
+        EndIf
+    """),
+    f"{S}.AdjustFloat": body(f"""
+        If {I}.IsSkillName(Stat)
+            {I}.SkillAdjust(ActorRef, Stat, Amount)
+        Else
+            FloatAdjustBy(ActorRef, Stat, Amount)
+        EndIf
+    """),
     f"{S}.GetEveryStatisticID": [f"Return {I}.SkillNameList()"],
     f"{S}.GetLegacyStatistic": ["Return _GetSkill(akActor, id)"],
     f"{S}.GetAllLegycSkills": ["Return GetSkills(akActor)"],

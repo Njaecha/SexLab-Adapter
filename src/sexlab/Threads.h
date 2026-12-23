@@ -14,6 +14,7 @@ namespace Threads
     };
 
     bool Init();
+    void Revert();
     std::int32_t Reserve(float a_timeout);
     void Release(std::int32_t a_tid);
     std::int32_t BuilderAddActor(std::int32_t a_tid, RE::Actor* a_actor, bool a_victim);
@@ -29,6 +30,8 @@ namespace Threads
     std::int32_t GetRequest(std::int32_t a_tid);
     std::int32_t GetOStimId(std::int32_t a_tid);
     std::vector<RE::Actor*> GetOStimActors(std::int32_t a_tid);
+    // Reorders the positions of a running thread; false unless a_actors are exactly its actors.
+    bool ReorderActors(std::int32_t a_tid, const std::vector<RE::Actor*>& a_actors);
     std::vector<RE::Actor*> GetActors(std::int32_t a_tid);
     RE::Actor* GetVictim(std::int32_t a_tid);
     std::vector<std::string> GetHooks(std::int32_t a_tid);
@@ -47,10 +50,6 @@ namespace Threads
     std::int32_t GetSerial(std::int32_t a_tid);
     std::int32_t FindBySerial(std::int32_t a_serial);
     bool IsActorActive(RE::Actor* a_actor);
-    void SaveAnimating(SKSE::SerializationInterface* a_intfc);
-    void LoadAnimating(SKSE::SerializationInterface* a_intfc);
-    void RevertAnimating();
-    void ClearStaleAnimating();
     RE::TESQuest* GetQuest(std::int32_t a_tid);
     std::int32_t IdOf(const RE::TESQuest* a_quest);
     void SetVar(std::int32_t a_tid, std::string_view a_key, std::string_view a_value);

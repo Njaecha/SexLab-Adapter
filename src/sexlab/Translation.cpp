@@ -277,6 +277,12 @@ namespace Translation
         return out;
     }
 
+    bool IsBlacklisted(const std::vector<std::string>& a_sceneTags)
+    {
+        const auto list = "," + Lower(alwaysBlacklist) + ",";
+        return std::ranges::any_of(a_sceneTags, [&](const std::string& a_tag) { return !a_tag.empty() && list.contains("," + Lower(a_tag) + ","); });
+    }
+
     std::vector<Query> BuildQueries(const Requests::Request& a_request, bool a_hasVictim)
     {
         Groups required;

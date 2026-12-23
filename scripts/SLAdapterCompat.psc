@@ -4,7 +4,7 @@ side; their SexLab side is stopped here.}
 
 Function OnSceneStart(Int ThreadID) Global
 	If Game.IsPluginInstalled("BeeingFemale.esm") && Game.IsPluginInstalled("BeeingFemaleSE_Opt.esp")
-		StopBeeingFemale()
+		SLAdapterCompatBF.StopBeeingFemale()
 	EndIf
 	If SexLabInterface.ThreadHasPlayer(ThreadID) && Game.IsPluginInstalled("Fertility Mode.esm")
 		PauseFertilityMode()
@@ -29,17 +29,6 @@ Function ResumeListeners() Global
 	EndIf
 	If paused != ""
 		SexLabInterface.SetFormValue(player, "compat.paused", "")
-	EndIf
-EndFunction
-
-; Beeing Female's OStim side covers every scene. It registers its SexLab side again on each load.
-Function StopBeeingFemale() Global
-	BFA_Ostim ostimSide = Game.GetFormFromFile(0xD6E, "BeeingFemaleSE_Opt.esp") as BFA_Ostim
-	Form sexlabSide = Game.GetFormFromFile(0x05FC99, "BeeingFemale.esm")
-	If ostimSide && ostimSide.IsOstimActive() && sexlabSide
-		sexlabSide.UnregisterForModEvent("OrgasmStart")
-		sexlabSide.UnregisterForModEvent("HookOrgasmStart")
-		sexlabSide.UnregisterForModEvent("SexLabOrgasmSeparate")
 	EndIf
 EndFunction
 

@@ -4,7 +4,6 @@
 #include "sexlab/Requests.h"
 #include "sexlab/Registry.h"
 #include "sexlab/Scenes.h"
-#include "sexlab/Settings.h"
 #include "sexlab/Threads.h"
 #include "sexlab/Actors.h"
 #include "sexlab/Translation.h"
@@ -41,7 +40,6 @@ namespace
             Scenes::BuildAsync();
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
-            Threads::ClearStaleAnimating();
             Arousal::Keep("KeepOStim");
             if (auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton()) {
                 RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
@@ -69,7 +67,6 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
     InitLogger();
     SKSE::Init(a_skse, false);
     logger::info("SexLabUtil (SexLab Adapter) loaded");
-    Settings::Load();
 
     SKSE::GetMessagingInterface()->RegisterListener(OnMessage);
     SKSE::GetPapyrusInterface()->Register(Papyrus::Register);
@@ -79,11 +76,10 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
     serialization->SetSaveCallback([](SKSE::SerializationInterface* a_intfc) {
         Requests::Save(a_intfc);
         Registry::Save(a_intfc);
-        Threads::SaveAnimating(a_intfc);
     });
     serialization->SetRevertCallback([](SKSE::SerializationInterface*) {
-        Threads::RevertAnimating();
         Calm::Clear();
+        Threads::Revert();
         Requests::Revert();
         Registry::Revert();
     });
@@ -94,8 +90,6 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
                 Requests::Load(a_intfc, version, length);
             } else if (type == 'TRAK' || type == 'HOOK' || type == 'SEXO' || type == 'STRP' || type == 'VALS') {
                 Registry::Load(a_intfc, type);
-            } else if (type == 'ANIM') {
-                Threads::LoadAnimating(a_intfc);
             }
         }
     });

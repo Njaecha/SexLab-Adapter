@@ -413,8 +413,18 @@ FUNCTIONS = {
     f"{BA}._GetName": ["Return Name"],
     f"{BA}._GetTags": ["Return GetTags()"],
     f"{BA}._SetTags": ["Parent._SetTags(asSet)"],
-    f"{BA}.AddTag": ["Return Parent.AddTag(Tag)"],
-    f"{BA}.RemoveTag": ["Return Parent.RemoveTag(Tag)"],
+    f"{BA}.AddTag": body(f"""
+        If {I}.AnimIsRegistered(RequestID)
+            Return {I}.AnimSetTag(RequestID, Tag, True)
+        EndIf
+        Return Parent.AddTag(Tag)
+    """),
+    f"{BA}.RemoveTag": body(f"""
+        If {I}.AnimIsRegistered(RequestID)
+            Return {I}.AnimSetTag(RequestID, Tag, False)
+        EndIf
+        Return Parent.RemoveTag(Tag)
+    """),
     f"{BA}.GetMaxDepth": [f"Return {I}.ProxyStageCount(RequestID)"],
     f"{BA}.GetGendersA": body(f"""
         Int[] out = Utility.CreateIntArray(ActorCount())
@@ -431,8 +441,78 @@ FUNCTIONS = {
     f"{BA}.HasTimer": ["Return False"],
     f"{BA}.GetTimer": ["Return 0.0"],
     f"{BA}.GetTimersRunTime": ["Return 0.0"],
-    f"{BA}.AddPosition": [f"Return {I}.ProxyActorCount(RequestID)"],
-    f"{BA}.AddCreaturePosition": [f"Return {I}.ProxyActorCount(RequestID)"],
+    f"{BA}.AddPosition": body(f"""
+        If {I}.AnimIsRegistered(RequestID)
+            Return {I}.AnimAddPosition(RequestID, Gender, "", AddCum)
+        EndIf
+        Return {I}.ProxyActorCount(RequestID)
+    """),
+    f"{BA}.AddCreaturePosition": body(f"""
+        If !{I}.AnimIsRegistered(RequestID)
+            Return {I}.ProxyActorCount(RequestID)
+        EndIf
+        If Gender == 1
+            Gender = 3
+        ElseIf Gender != 3
+            Gender = 2
+        EndIf
+        Return {I}.AnimAddPosition(RequestID, Gender, RaceKey, AddCum)
+    """),
+    f"{BA}.AddPositionStage": [f"{I}.AnimAddStage(RequestID, Position, AnimationEvent)"],
+    f"{BA}.FetchPositionStage": [f"Return {I}.AnimStage(RequestID, Position, Stage)"],
+    f"{BA}.SetPositionStage": [f"{I}.AnimSetStage(RequestID, Position, Stage, AnimationEvent)"],
+    f"{BA}.FetchPosition": body(f"""
+        If !{I}.AnimIsRegistered(RequestID)
+            Return None
+        EndIf
+        String[] out = Utility.CreateStringArray(StageCount())
+        Int i = 0
+        While i < out.Length
+            out[i] = {I}.AnimStage(RequestID, Position, i + 1)
+            i += 1
+        EndWhile
+        Return out
+    """),
+    f"{BA}.FetchStage": body(f"""
+        If !{I}.AnimIsRegistered(RequestID)
+            Return None
+        EndIf
+        String[] out = Utility.CreateStringArray(ActorCount())
+        Int i = 0
+        While i < out.Length
+            out[i] = {I}.AnimStage(RequestID, i, Stage)
+            i += 1
+        EndWhile
+        Return out
+    """),
+    f"{BA}.GetAnimEvents": body(f"""
+        Int i = 0
+        While AnimEvents && i < AnimEvents.Length && i < ActorCount()
+            AnimEvents[i] = {I}.AnimStage(RequestID, i, Stage)
+            i += 1
+        EndWhile
+    """),
+    f"{BA}.Save": body(f"""
+        If !{I}.AnimIsRegistered(RequestID)
+            Return
+        EndIf
+        String forward = ""
+        String backward = ""
+        Int n = ActorCount()
+        Int i = 0
+        While i < n
+            String letter = GetGenderString(GetGender(i))
+            forward = forward + letter
+            backward = letter + backward
+            i += 1
+        EndWhile
+        AddTag(forward)
+        AddTag(backward)
+        If n > 2
+            AddTag(GetGenderTag(False))
+            AddTag(GetGenderTag(True))
+        EndIf
+    """),
     f"{BA}.GetBedOffsets": ["Return Utility.CreateFloatArray(4)"],
     f"{BA}.GetPositionOffsets": ["Return Utility.CreateFloatArray(4)"],
     f"{BA}.GetRawOffsets": ["Return Utility.CreateFloatArray(4)"],
@@ -818,14 +898,13 @@ INERT = {
     f"{CS}.{n}" for n in ("Setup", "RegisterSlots", "RegisterRaces")
 } | {
     f"{BA}.{n}" for n in (
-        "DataIndex", "StageIndex", "AdjIndex", "OffsetIndex", "FlagIndex", "FetchPosition", "FetchStage", "GetAnimEvents",
-        "FetchPositionStage", "SetPositionStage", "SetStageTimer", "GetSoundFX", "SetStageSoundFX", "_GetStageAdjustments",
+        "DataIndex", "StageIndex", "AdjIndex", "OffsetIndex", "FlagIndex", "SetStageTimer", "GetSoundFX", "SetStageSoundFX", "_GetStageAdjustments",
         "GetPositionAdjustments", "_GetAllAdjustments", "GetAllAdjustments", "_HasAdjustments", "HasAdjustments",
         "_PositionOffsets", "SetBedOffsets", "_SetAdjustment", "SetAdjustment", "_GetAdjustment", "GetAdjustment",
         "_UpdateAdjustment", "UpdateAdjustment", "UpdateAdjustmentAll", "AdjustForward", "AdjustSideways", "AdjustUpward",
         "AdjustSchlong", "_ClearAdjustments", "RestoreOffsets", "_CopyAdjustments", "CopyAdjustmentsFrom", "GetLastKey",
         "InitAdjustments", "_GetAdjustKeys", "GetAdjustKeys", "_GetSchlong", "GetSchlong", "SetStageCumID", "SetContent",
-        "AddRace", "AddRaceID", "SetRaceKey", "SetPositionRaceKey", "SetRaceIDs", "AddPositionStage", "Save",
+        "AddRace", "AddRaceID", "SetRaceKey", "SetPositionRaceKey", "SetRaceIDs",
         "CalcCenterAdjuster", "Initialize", "FlagsSave", "OffsetsSave", "InitArrays", "ExportOffsets", "ImportOffsets",
         "ImportOffsetsDefault", "ExportJSON", "GetStageBounded", "LogRedundant",
     )

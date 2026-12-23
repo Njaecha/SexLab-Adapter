@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <charconv>
 #include <fstream>
 #include <shared_mutex>
 
@@ -31,6 +32,53 @@ namespace Scenes
             return out;
         }
 
+        // Base OStim's own scenes are utility scenes, not SexLab-style animations.
+        bool Offered(const Scene& a_scene)
+        {
+            return !a_scene.transition && a_scene.firstStage.empty() && !a_scene.id.starts_with("ostim");
+        }
+
+        // Packs name an animation's stages Name-1, Name-2 and so on. A stage 1 that is a transition doesn't count.
+        std::string PreviousStage(const std::unordered_map<std::string, Scene>& a_scenes, const std::string& a_id)
+        {
+            const auto dash = a_id.rfind('-');
+            if (dash == std::string::npos) {
+                return {};
+            }
+            std::int32_t number = 0;
+            const auto* end = a_id.data() + a_id.size();
+            if (const auto [ptr, error] = std::from_chars(a_id.data() + dash + 1, end, number); error != std::errc{} || ptr != end) {
+                return {};
+            }
+            auto previous = a_id.substr(0, dash + 1) + std::to_string(number - 1);
+            const auto it = a_scenes.find(previous);
+            return it != a_scenes.end() && !it->second.transition ? previous : std::string{};
+        }
+
+        // SexLab tags describe a whole animation, so its first stage gets the tags of every stage.
+        void LinkStages(std::unordered_map<std::string, Scene>& a_scenes)
+        {
+            for (auto& [id, scene] : a_scenes) {
+                if (scene.transition) {
+                    continue;
+                }
+                for (auto previous = PreviousStage(a_scenes, id); !previous.empty(); previous = PreviousStage(a_scenes, previous)) {
+                    scene.firstStage = previous;
+                }
+            }
+            for (const auto& [id, scene] : a_scenes) {
+                if (scene.firstStage.empty()) {
+                    continue;
+                }
+                auto& tags = a_scenes.at(scene.firstStage).slTags;
+                for (const auto& tag : scene.slTags) {
+                    if (std::ranges::find(tags, tag) == tags.end()) {
+                        tags.push_back(tag);
+                    }
+                }
+            }
+        }
+
         void Scan()
         {
             const std::filesystem::path root{ "Data\\SKSE\\Plugins\\OStim\\scenes" };
@@ -53,6 +101,9 @@ namespace Scenes
                     scene.modpack = json.value("modpack", "");
                     scene.furniture = Lower(json.value("furniture", ""));
                     scene.transition = json.contains("destination");
+                    if (const auto it = json.find("noRandomSelection"); it != json.end() && it->is_boolean()) {
+                        scene.noRandom = it->get<bool>();
+                    }
                     scene.tags = Strings(json.value("tags", nlohmann::json::array()));
                     std::vector<std::string> actorTags;
                     for (const auto& actor : json.value("actors", nlohmann::json::array())) {
@@ -79,24 +130,30 @@ namespace Scenes
                     logger::warn("Scenes: skipped {}: {}", it->path().string(), e.what());
                 }
             }
+            LinkStages(found);
             std::unique_lock guard{ lock };
             scenes = std::move(found);
             order = std::move(ids);
             byName.clear();
             listed.clear();
             for (const auto& id : order) {
-                if (!scenes[id].transition) {
+                if (!scenes[id].transition && scenes[id].firstStage.empty()) {
                     byName.try_emplace(Lower(scenes[id].name), id);
+                }
+                if (Offered(scenes[id])) {
                     listed.push_back(id);
                 }
             }
             ready = true;
-            logger::info("Scenes: indexed {} OStim scenes", order.size());
+            logger::info("Scenes: indexed {} OStim scenes, {} animations", order.size(), listed.size());
         }
 
         bool Matches(const Scene& a_scene, const Filter& a_filter)
         {
-            if (a_scene.transition || !a_scene.enabled) {
+            if (!Offered(a_scene) || !a_scene.enabled || Translation::IsBlacklisted(a_scene.tags)) {
+                return false;
+            }
+            if (a_scene.noRandom && a_filter.required.empty() && a_filter.optional.empty()) {
                 return false;
             }
             if (a_filter.actorCount > 0 && static_cast<std::int32_t>(a_scene.positions.size()) != a_filter.actorCount) {
@@ -181,6 +238,12 @@ namespace Scenes
         return it->second;
     }
 
+    std::string FirstStage(std::string_view a_id)
+    {
+        const auto scene = Get(a_id);
+        return scene && !scene->firstStage.empty() ? scene->firstStage : std::string{ a_id };
+    }
+
     std::string FindByName(std::string_view a_name)
     {
         std::shared_lock guard{ lock };
@@ -254,8 +317,8 @@ namespace Scenes
 
     std::int32_t IndexOf(std::string_view a_id)
     {
+        const auto key = Lower(FirstStage(a_id));
         std::shared_lock guard{ lock };
-        const auto key = Lower(a_id);
         const auto it = std::find(listed.begin(), listed.end(), key);
         return it == listed.end() ? -1 : static_cast<std::int32_t>(it - listed.begin());
     }

@@ -340,7 +340,7 @@
     "forced",
     "rape"
   ],
-  "sceneTagBlacklist": "idle",
+  "sceneTagBlacklist": "idle,intro",
   "raceKeys": {
     "OCrAtronachFlameRace": "FlameAtronach",
     "OCrAtronachFrostRace": "FrostAtronach",

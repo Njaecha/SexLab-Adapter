@@ -559,42 +559,82 @@ FUNCTIONS = {
     f"{OF}.SexMix": const("None"),
     f"{OF}.Squirting": const("None"),
     f"{OF}.NewAnimation": body(f"""
-        sslBaseAnimation made = {I}.MakeRequest(0, "", "", True)
-        If made
-            made.FUName = Token
-            {I}.SetFormValue({STORE}, "token.anim." + Token, made.RequestID as String)
-            {I}.SetFormValue({STORE}, "owner.anim." + Token, Owner.GetFormID() as String)
+        Return {I}.AnimProxy({I}.AnimRegister(Token, Owner))
+    """),
+    f"{OF}.GetSetAnimation": body(f"""
+        sslBaseAnimation found = GetAnimation(Token)
+        If found || Callback == ""
+            Return found
+        EndIf
+        found = NewAnimation(Token, Owner)
+        If found
+            SendCallback(Callback, found.RequestID, Owner)
+        EndIf
+        Return found
+    """),
+    f"{OF}.SendCallback": body("""
+        If CallbackForm
+            CallbackForm.RegisterForModEvent(Token, Token)
+        EndIf
+        If CallbackAlias
+            CallbackAlias.RegisterForModEvent(Token, Token)
+        EndIf
+        Int eid = ModEvent.Create(Token)
+        If eid
+            ModEvent.PushInt(eid, Slot)
+            ModEvent.Send(eid)
+        EndIf
+        Utility.WaitMenuMode(0.5)
+        If CallbackForm
+            CallbackForm.UnregisterForModEvent(Token)
+        EndIf
+        If CallbackAlias
+            CallbackAlias.UnregisterForModEvent(Token)
+        EndIf
+    """),
+    f"{OF}.NewAnimationCopy": body(f"""
+        sslBaseAnimation made = NewAnimation(Token, Owner)
+        If made && CopyFrom
+            {I}.AnimCopy(made.RequestID, CopyFrom.RequestID)
         EndIf
         Return made
     """),
-    f"{OF}.GetSetAnimation": body("""
-        sslBaseAnimation found = GetAnimation(Token)
-        If found
-            Return found
+    f"{OF}.GetAnimation": [f"Return {I}.AnimProxy({I}.AnimByToken(Token))"],
+    f"{OF}.FindAnimation": body(f"""
+        Int id = {I}.AnimByToken(Token)
+        If id == 0
+            Return -1
         EndIf
-        Return NewAnimation(Token, Owner)
+        Return id
     """),
-    f"{OF}.NewAnimationCopy": ["Return NewAnimation(Token, Owner)"],
-    f"{OF}.GetAnimation": body(f"""
-        If !HasAnimation(Token)
-            Return None
-        EndIf
-        sslBaseAnimation found = {I}.MakeRequest(0, "", "", True)
-        found.FUName = Token
-        Return found
-    """),
-    f"{OF}.FindAnimation": [f'Return {I}.GetFormKeys({STORE}, "token.anim.").Find(Token)'],
-    f"{OF}.HasAnimation": [f'Return {I}.GetFormValue({STORE}, "token.anim." + Token) != ""'],
+    f"{OF}.HasAnimation": [f"Return {I}.AnimByToken(Token) != 0"],
     f"{OF}.ReleaseAnimation": body(f"""
-        If !HasAnimation(Token)
+        Int id = {I}.AnimByToken(Token)
+        If id == 0
             Return False
         EndIf
-        {I}.SetFormValue({STORE}, "token.anim." + Token, "")
-        {I}.SetFormValue({STORE}, "owner.anim." + Token, "")
+        {I}.AnimRelease(id)
         Return True
     """),
-    f"{OF}.ReleaseOwnerAnimations": [f'Return {I}.ReleaseOwned("anim", Owner)'],
-    f"{OF}.GetOwnerAnimations": ["Return None"],
+    f"{OF}.ReleaseOwnerAnimations": body(f"""
+        Int[] ids = {I}.AnimsOwnedBy(Owner)
+        Int i = 0
+        While i < ids.Length
+            {I}.AnimRelease(ids[i])
+            i += 1
+        EndWhile
+        Return ids.Length
+    """),
+    f"{OF}.GetOwnerAnimations": body(f"""
+        Int[] ids = {I}.AnimsOwnedBy(Owner)
+        sslBaseAnimation[] out = sslUtility.AnimationArray(ids.Length)
+        Int i = 0
+        While i < ids.Length
+            out[i] = {I}.AnimProxy(ids[i])
+            i += 1
+        EndWhile
+        Return out
+    """),
     f"{OF}.MakeAnimationRegistered": ["Return GetAnimation(Token)"],
     f"{OF}.NewVoice": body(f"""
         {I}.SetFormValue({STORE}, "token.voice." + Token, "1")
@@ -648,7 +688,12 @@ FUNCTIONS = {
     f"{OF}.ReleaseOwnerExpressions": [f'Return {I}.ReleaseOwned("expr", Owner)'],
     f"{OF}.GetOwnerExpressions": ["Return None"],
     f"{OF}.MakeExpressionRegistered": ["Return GetExpression(Token)"],
-    f"{OF}.CopyAnimation": ["Return Copy"],
+    f"{OF}.CopyAnimation": body(f"""
+        If Copy && Orig
+            {I}.AnimCopy(Copy.RequestID, Orig.RequestID)
+        EndIf
+        Return Copy
+    """),
     f"{OF}.CopyVoice": ["Return Copy"],
     f"{OF}.CopyExpression": ["Return Copy"],
 
@@ -943,7 +988,7 @@ INERT = {
 } | {
     f"{VF}.{n}" for n in ("PrepareFactory", "RegisterVoice", "Initialize")
 } | {
-    f"{OF}.{n}" for n in ("SendCallback", "Setup", "Cleanup")
+    f"{OF}.{n}" for n in ("Setup", "Cleanup")
 } | {
     f"{SA}.{n}" for n in (
         "SendVersionEvent", "CleanTrackedActors", "CleanTrackedFactions", "CleanActorStorage", "ClearFromActorStorage",

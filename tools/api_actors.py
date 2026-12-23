@@ -220,10 +220,15 @@ FUNCTIONS = {
         Return out
     """),
     f"{L}.GenderCount": body(f"""
-        Int[] out = Utility.CreateIntArray(3)
-        out[0] = {I}.CountGender(Positions, 0)
-        out[1] = {I}.CountGender(Positions, 1)
-        out[2] = {I}.CountGender(Positions, 2)
+        Int[] out = Utility.CreateIntArray(4)
+        Int i = 0
+        While Positions && i < Positions.Length
+            Int g = {I}.Gender(Positions[i])
+            If g >= 0 && g < 4
+                out[g] = out[g] + 1
+            EndIf
+            i += 1
+        EndWhile
         Return out
     """),
     f"{L}.IsCreature": [f"Return {I}.Gender(ActorRef) >= 2"],

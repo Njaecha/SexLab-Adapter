@@ -15,11 +15,13 @@ namespace Scenes
         std::string name;
         std::string modpack;
         std::string furniture;
+        std::string firstStage;  // empty for a first stage
         std::vector<Position> positions;
         std::vector<std::string> tags;
         std::vector<std::string> actions;
         std::vector<std::string> slTags;
         bool transition{ false };
+        bool noRandom{ false };
         bool enabled{ true };
     };
 
@@ -38,6 +40,7 @@ namespace Scenes
     void BuildAsync();
     bool Ready();
     std::optional<Scene> Get(std::string_view a_id);
+    std::string FirstStage(std::string_view a_id);
     std::string FindByName(std::string_view a_name);
     std::vector<std::string> Query(const Filter& a_filter, std::size_t a_limit);
     std::size_t Count(const Filter& a_filter);
