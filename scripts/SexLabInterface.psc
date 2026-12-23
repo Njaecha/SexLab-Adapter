@@ -425,6 +425,55 @@ String Function FindScene(Actor[] Actors, String[] q, Int i) Global
 	Return OLibrary.GetRandomSceneSuperloadCSV(Actors, AnySceneTag = q[i], AllSceneTags = q[i + 1], SceneTagBlacklist = q[i + 2], AnyActionType = q[i + 3], AllActionTypes = q[i + 4], ActionBlacklistTypes = q[i + 5])
 EndFunction
 
+; Moves a running thread to a scene from the list a mod forced on it (SetForcedAnimations). Index picks that entry; -1
+; or an entry that doesn't suit the actors picks any that does. KeepIfListed leaves the scene alone when it is already
+; in the list. Scenes that need furniture are skipped unless the thread has some, and the other way round.
+Function SwitchScene(Int ThreadID, Int Index, Bool KeepIfListed) Global
+	Int ostimId = ThreadOStimId(ThreadID)
+	If ostimId < 0 || !ThreadRunning(ThreadID)
+		Return
+	EndIf
+	String[] listed = sslUtility.ClearEmpty(StringUtil.Split(ThreadGetVar(ThreadID, "scenes"), ","))
+	If listed.Length == 0
+		Return
+	EndIf
+	String current = OThread.GetScene(ostimId)
+	String lowerListed = LowerCase(ThreadGetVar(ThreadID, "scenes"))
+	If KeepIfListed && CsvHas(lowerListed, LowerCase(current))
+		Return
+	EndIf
+	; OStim walks to the target through other scenes. While it does, a listed target counts as being there, so the
+	; scenes on the way neither start a second switch nor cancel this one.
+	String pending = ThreadGetVar(ThreadID, "switchto")
+	If KeepIfListed && pending != "" && CsvHas(lowerListed, LowerCase(pending)) && Utility.GetCurrentRealTime() - (ThreadGetVar(ThreadID, "switchtime") as Float) < 15.0
+		Return
+	EndIf
+	String[] suited = ScenesForActors(listed, ThreadOStimActors(ThreadID))
+	Bool onFurniture = OThread.GetFurniture(ostimId) != None
+	String[] usable = Utility.CreateStringArray(0)
+	Int i = 0
+	While i < suited.Length
+		If suited[i] != current && (SceneFurniture(suited[i]) != "") == onFurniture
+			usable = sslUtility.PushString(suited[i], usable)
+		EndIf
+		i += 1
+	EndWhile
+	If usable.Length == 0
+		Debug.Trace("[SexLabAdapter] Thread " + ThreadID + ": none of the forced scenes suit its actors, staying in " + current)
+		Return
+	EndIf
+	String target = ""
+	If Index >= 0 && Index < listed.Length && usable.Find(listed[Index]) >= 0
+		target = listed[Index]
+	Else
+		target = usable[Utility.RandomInt(0, usable.Length - 1)]
+	EndIf
+	Debug.Trace("[SexLabAdapter] Thread " + ThreadID + ": switching from " + current + " to forced scene " + target)
+	ThreadSetVar(ThreadID, "switchto", target)
+	ThreadSetVar(ThreadID, "switchtime", Utility.GetCurrentRealTime() as String)
+	OThread.NavigateTo(ostimId, target)
+EndFunction
+
 Function SendSimpleEvent(String EventName) Global
 	Int eid = ModEvent.Create(EventName)
 	If eid
@@ -435,6 +484,15 @@ EndFunction
 ; SL stops every scene on load before it reports the load, so clients get both. The wait lets them re-register first.
 Function OnGameLoaded() Global
 	Utility.Wait(1.0)
+	; A save made during a scene keeps its controller in the Animating state.
+	Int tid = 0
+	While tid < 15
+		sslThreadController controller = ThreadQuest(tid) as sslThreadController
+		If controller && !ThreadRunning(tid) && controller.GetState() != ""
+			controller.GoToState("")
+		EndIf
+		tid += 1
+	EndWhile
 	SendSimpleEvent("SexLabStoppedActive")
 	SendSimpleEvent("SexLabGameLoaded")
 	SLAdapterCompat.ResumeListeners()
@@ -506,6 +564,7 @@ Function OnThreadStart(Quest ThreadQuest, Actor[] Actors, Bool LeadIn) Global
 	ThreadSetVar(tid, "ended", "")
 	ThreadSetVar(tid, "history", OThread.GetScene(ThreadOStimId(tid)))
 	thread.LeadIn = LeadIn
+	thread.GoToState("Animating")
 	RunHooks(thread, 0)
 	thread.SendThreadEvent("AnimationStarting")
 	thread.SendThreadEvent("AnimationStart")
@@ -521,6 +580,7 @@ EndFunction
 Function OnThreadEnd(Quest ThreadQuest, String FinishEvent) Global
 	sslThreadController thread = ThreadQuest as sslThreadController
 	Int tid = ThreadIdOf(ThreadQuest)
+	thread.GoToState("")
 	ThreadSetVar(tid, "ended", Utility.GetCurrentRealTime() as String)
 	RecordThreadStats(tid)
 	RunHooks(thread, 2)

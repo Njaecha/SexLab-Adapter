@@ -47,6 +47,10 @@ namespace Threads
     std::int32_t GetSerial(std::int32_t a_tid);
     std::int32_t FindBySerial(std::int32_t a_serial);
     bool IsActorActive(RE::Actor* a_actor);
+    void SaveAnimating(SKSE::SerializationInterface* a_intfc);
+    void LoadAnimating(SKSE::SerializationInterface* a_intfc);
+    void RevertAnimating();
+    void ClearStaleAnimating();
     RE::TESQuest* GetQuest(std::int32_t a_tid);
     std::int32_t IdOf(const RE::TESQuest* a_quest);
     void SetVar(std::int32_t a_tid, std::string_view a_key, std::string_view a_value);

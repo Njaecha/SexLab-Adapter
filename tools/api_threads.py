@@ -348,6 +348,9 @@ FUNCTIONS = {
             {I}.BuilderSetRequest(tid, akAnimation.RequestID, False)
         EndIf
     """),
+    # SexLab plays entry aid of the forced list, or a random one for -1. A random pick keeps a scene that is already
+    # in the list, so a mod that sets the list and then calls this doesn't move the scene twice.
+    f"{M}.SetAnimation": [f"{I}.SwitchScene(tid, aid, aid < 0)"],
     f"{M}.GetSetAnimationLegacyCast": [f"Return {I}.ThreadAnimation(tid)"],
     f"{M}.GetAnimationsLegacyCast": ["Return GetAnimations()"],
     f"{M}.FilterAnimations": ["Return 1"],
@@ -914,7 +917,7 @@ INERT = {
         "HookAnimationPrepare", "HookStageStart", "HookStageEnd", "HookAnimationEnding", "HookAnimationEnd", "SyncEvent",
         "SyncEventDone", "UpdateAdjustKey", "RemoveFade", "ApplyFade", "ResolveTimers", "SetTID", "InitShares", "FireAction",
         "EndAction", "SyncDone", "RefreshDone", "PrepareDone", "ResetDone", "StripDone", "OrgasmDone", "StartupDone",
-        "SetAnimation", "EnableHotkeys", "RealignActors", "SetPathingFlag", "SetActorMouthForcedOpen", "ModEnjoymentMult",
+        "EnableHotkeys", "RealignActors", "SetPathingFlag", "SetActorMouthForcedOpen", "ModEnjoymentMult",
         "SetConfigsVRIK", "ContinueSetup", "UndressAndStripActors", "CreateInstance", "BeginActorRecovery",
         "BeginPlayerDialogueWait", "BeginPlayerSheatheWait", "ResetStage", "StartStage", "ReStartTimer",
         "ConfigureStageTimer", "UpdateTimer", "PauseTimer", "OnSceneResetBySearch", "PlayStageAnimations",
@@ -945,7 +948,7 @@ INERT = {
         "ToggleFocusSceneHUD", "ToggleVisibilitySceneGraph", "CycleTargetPartner", "SelectTargetPartner",
         "UpdateTargetPartner", "UpdateAnnotations", "GetOffsetIdx", "SetSceneOffset", "SetStageOffset", "RegisterGesture",
         "UnregisterGesture", "EnableGesturesVR", "DisableGesturesVR", "VRHandleGesture", "CyclePOVModesVR",
-        "AdjustCoordinate", "SetAnimation",
+        "AdjustCoordinate",
     )
 } | {
     f"{SLOTS}.{n}" for n in ("Setup", "InstallSlots")
@@ -963,6 +966,13 @@ INERT = {
 }
 
 EXTRA = {
+    # SexLab's controller is in this state while its scene plays, and mods wait for it with GetState().
+    # OnThreadStart and OnThreadEnd switch it.
+    M: [
+        "State Animating",
+        "EndState",
+        "",
+    ],
     HOOK: [
         "Actor[] FUActorFilters",
         "String[] FUTagFilters",

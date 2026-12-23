@@ -13,8 +13,9 @@ set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory(extern/CommonLibSSE-NG CommonLibSSE EXCLUDE_FROM_ALL)
 include(extern/CommonLibSSE-NG/cmake/CommonLibSSE.cmake)
 
-set(MOD_FOLDER "C:/Steam/steamapps/common/Skyrim Special Edition/ModOrganizer Data/mods/SexLab Adapter")
+set(MOD_FOLDER "C:/Steam/steamapps/common/Skyrim Special Edition/ModOrganizer Data/mods/SexLab Adapter" CACHE PATH "Mod folder the built DLL and translation.json are copied to")
 set(TRANSLATION_FILE "${CMAKE_CURRENT_SOURCE_DIR}/data/SKSE/Plugins/SexLabAdapter/translation.json")
+set(SETTINGS_FILE "${CMAKE_CURRENT_SOURCE_DIR}/data/SKSE/Plugins/SexLabAdapter/settings.json")
 
 file(GLOB_RECURSE sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 
@@ -39,4 +40,5 @@ add_custom_command(
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${MOD_FOLDER}/SKSE/Plugins/SexLabAdapter"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:SexLabUtil>" "${MOD_FOLDER}/SKSE/Plugins/$<TARGET_FILE_NAME:SexLabUtil>"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${TRANSLATION_FILE}" "${MOD_FOLDER}/SKSE/Plugins/SexLabAdapter/translation.json"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SETTINGS_FILE}" "${MOD_FOLDER}/SKSE/Plugins/SexLabAdapter/settings.json"
     VERBATIM)
