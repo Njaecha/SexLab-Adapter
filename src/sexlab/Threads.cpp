@@ -8,6 +8,7 @@
 #include "PluginInterface/Threading/ThreadInterface.h"
 #include "PluginInterface/Furniture/FurnitureInterface.h"
 #include "sexlab/Scenes.h"
+#include "sexlab/Settings.h"
 
 namespace Threads
 {
@@ -147,6 +148,81 @@ namespace Threads
         OStim::ThreadInterface* ostim{ nullptr };
         OStim::FurnitureInterface* furniture{ nullptr };
 
+        // Set while Start() is inside builder->start(): OStim announces an NPC thread from within that call, so a thread
+        // announced on this flag is one of ours. A player thread starts later, after OStim's fades, but by then its id is
+        // in the slot and FindActive sees it.
+        thread_local bool startingOwnThread{ false };
+
+        // SexLab keeps everyone in a scene in this faction, and mods check it to leave them alone (Devious Devices'
+        // IsAnimating, Unforgiving Devices). Every OStim thread's actors get it, adapted or not. Keyed by OStim thread id,
+        // guarded by lock.
+        constexpr RE::FormID kAnimatingFaction = 0x00E50F;
+        std::unordered_map<std::int32_t, std::vector<RE::ActorHandle>> animating;
+        // Actors a save made during a scene left in the faction; cleared once the game has loaded.
+        std::vector<RE::FormID> staleAnimating;
+
+        RE::TESFaction* AnimatingFaction()
+        {
+            return RE::TESDataHandler::GetSingleton()->LookupForm<RE::TESFaction>(kAnimatingFaction, "SexLab.esm");
+        }
+
+        std::vector<RE::ActorHandle> ActorsOf(OStim::Thread* a_thread)
+        {
+            std::vector<RE::ActorHandle> out;
+            for (std::uint32_t i = 0; a_thread && i < a_thread->getActorCount(); ++i) {
+                auto* threadActor = a_thread->getActor(i);
+                if (auto* actor = threadActor ? static_cast<RE::Actor*>(threadActor->getGameActor()) : nullptr) {
+                    out.push_back(actor->GetHandle());
+                }
+            }
+            return out;
+        }
+
+        // Main thread only. An empty list takes the thread's actors out, except those still in another OStim thread.
+        void SetAnimating(std::int32_t a_ostimId, std::vector<RE::ActorHandle> a_actors)
+        {
+            auto* faction = AnimatingFaction();
+            if (!faction) {
+                return;
+            }
+            std::vector<RE::ActorHandle> added;
+            std::vector<RE::ActorHandle> removed;
+            {
+                std::scoped_lock guard{ lock };
+                const auto inList = [](const std::vector<RE::ActorHandle>& a_list, const RE::ActorHandle& a_handle) { return std::ranges::find(a_list, a_handle) != a_list.end(); };
+                const auto elsewhere = [&](const RE::ActorHandle& a_handle) {
+                    return std::ranges::any_of(animating, [&](const auto& a_entry) { return a_entry.first != a_ostimId && inList(a_entry.second, a_handle); });
+                };
+                const auto it = animating.find(a_ostimId);
+                const std::vector<RE::ActorHandle> previous = it != animating.end() ? it->second : std::vector<RE::ActorHandle>{};
+                for (const auto& handle : a_actors) {
+                    if (!inList(previous, handle)) {
+                        added.push_back(handle);
+                    }
+                }
+                for (const auto& handle : previous) {
+                    if (!inList(a_actors, handle) && !elsewhere(handle)) {
+                        removed.push_back(handle);
+                    }
+                }
+                if (a_actors.empty()) {
+                    animating.erase(a_ostimId);
+                } else {
+                    animating[a_ostimId] = std::move(a_actors);
+                }
+            }
+            for (const auto& handle : added) {
+                if (const auto actor = handle.get()) {
+                    actor->AddToFaction(faction, 1);
+                }
+            }
+            for (const auto& handle : removed) {
+                if (const auto actor = handle.get()) {
+                    actor->RemoveFromFaction(faction);
+                }
+            }
+        }
+
         RE::TESObjectREFR* NearestFurniture(RE::Actor* a_center, const std::string& a_type);
 
         template <class... Args>
@@ -177,6 +253,7 @@ namespace Threads
 
         void OnStopped(std::int32_t a_ostimId)
         {
+            SetAnimating(a_ostimId, {});
             std::int32_t tid = -1;
             std::string endEvent;
             {
@@ -276,6 +353,99 @@ namespace Threads
             }
         }
 
+        // Gives a thread OStim started on its own a SexLab thread slot, so SexLab mods see it start, change, climax
+        // and end like an adapted scene. It has no victim, hooks or request; its tags say whether it is aggressive.
+        void Adopt(std::int32_t a_ostimId)
+        {
+            auto* thread = ostim ? ostim->getThread(a_ostimId) : nullptr;
+            if (!thread) {
+                return;
+            }
+            const auto node = thread->getCurrentNode();
+            auto tags = node ? Translation::SLTags(node) : std::vector<std::string>{};
+            auto targeted = TargetedActions(node);
+            const std::string scene = node && node->getNodeID() ? node->getNodeID() : "";
+            auto actors = ActorsOf(thread);
+            if (actors.empty()) {
+                return;
+            }
+            const bool aggressive = std::ranges::any_of(tags, [](const std::string& a_tag) { return Translation::IsAggressionTag(a_tag); });
+
+            std::int32_t tid = -1;
+            bool leadIn = false;
+            std::vector<RE::Actor*> positions;
+            {
+                std::scoped_lock guard{ lock };
+                if (FindActive(a_ostimId)) {
+                    return;
+                }
+                for (std::int32_t i = 0; i < kSlots; ++i) {
+                    if (IsFree(slots[i])) {
+                        tid = i;
+                        break;
+                    }
+                }
+                if (tid < 0) {
+                    logger::warn("Adopt: all {} thread slots busy, OStim thread {} stays unadapted", kSlots, a_ostimId);
+                    return;
+                }
+                auto& slot = slots[tid];
+                slot.active = true;
+                slot.reserved = false;
+                slot.ResetBuilder();
+                slot.vars.clear();
+                slot.serial = nextSerial++;
+                slot.ostimId = a_ostimId;
+                slot.actors = actors;
+                slot.ostimActors = std::move(actors);
+                slot.hasPlayer = std::ranges::find(slot.actors, RE::PlayerCharacter::GetSingleton()->GetHandle()) != slot.actors.end();
+                slot.victim = {};
+                slot.hooks.clear();
+                slot.contexts.clear();
+                slot.request = 0;
+                slot.scene = scene;
+                slot.lastNode = scene;
+                slot.sexual = node ? std::optional<bool>{ IsSexual(tags) } : std::nullopt;
+                slot.tags = std::move(tags);
+                slot.targetedActions = std::move(targeted);
+                slot.aggressive = aggressive;
+                slot.stage = 1;
+                slot.orgasmPending = false;
+                slot.leadIn = leadIn = !slot.sexual.value_or(true);
+                slot.actorsChanged = false;
+                slot.orgasms.clear();
+                slot.aggressorMin = 0;
+                slot.aggressorMax = 0;
+                for (const auto& handle : slot.actors) {
+                    if (const auto actor = handle.get()) {
+                        positions.push_back(actor.get());
+                    }
+                }
+            }
+            logger::info("Thread {}: adopted OStim thread {} in scene {}{}", tid, a_ostimId, scene, aggressive ? " (non-consent)" : "");
+            if (auto* quest = GetQuest(tid)) {
+                CallGlobal("OnThreadStart", quest, std::vector<RE::Actor*>{ positions }, bool{ leadIn });
+            }
+        }
+
+        void OnOStimStarted(std::int32_t a_ostimId, std::vector<RE::ActorHandle> a_actors, bool a_ours)
+        {
+            if (!ostim || !ostim->getThread(a_ostimId)) {
+                return;  // over before this ran; its stop has nothing to undo
+            }
+            SetAnimating(a_ostimId, std::move(a_actors));
+            if (a_ours || !Settings::AdoptOStimScenes()) {
+                return;
+            }
+            {
+                std::scoped_lock guard{ lock };
+                if (FindActive(a_ostimId)) {
+                    return;
+                }
+            }
+            Adopt(a_ostimId);
+        }
+
         class NodeListener : public OStim::ThreadEventListener
         {
         public:
@@ -289,13 +459,13 @@ namespace Threads
                 auto targeted = TargetedActions(node);
                 std::string scene = node && node->getNodeID() ? node->getNodeID() : "";
                 const auto id = a_thread->getThreadID();
-                std::vector<RE::ActorHandle> actors;
-                for (std::uint32_t i = 0; i < a_thread->getActorCount(); ++i) {
-                    auto* threadActor = a_thread->getActor(i);
-                    if (auto* actor = threadActor ? static_cast<RE::Actor*>(threadActor->getGameActor()) : nullptr) {
-                        actors.push_back(actor->GetHandle());
+                auto actors = ActorsOf(a_thread);
+                // Actors can join or leave on a node change; the faction follows in every OStim thread.
+                SKSE::GetTaskInterface()->AddTask([id, actors]() {
+                    if (ostim && ostim->getThread(id)) {
+                        SetAnimating(id, actors);
                     }
-                }
+                });
                 {
                     std::scoped_lock guard{ lock };
                     auto* slot = FindActive(id);
@@ -331,6 +501,21 @@ namespace Threads
             }
         };
 
+        class StartListener : public OStim::ThreadEventListener
+        {
+        public:
+            void listen(OStim::Thread* a_thread) override
+            {
+                if (!a_thread) {
+                    return;
+                }
+                const auto id = a_thread->getThreadID();
+                const bool ours = startingOwnThread;
+                auto actors = ActorsOf(a_thread);
+                SKSE::GetTaskInterface()->AddTask([id, actors, ours]() { OnOStimStarted(id, actors, ours); });
+            }
+        };
+
         class StopListener : public OStim::ThreadEventListener
         {
         public:
@@ -359,6 +544,7 @@ namespace Threads
         };
 
         FurnitureSink furnitureSink;
+        StartListener startListener;
         NodeListener nodeListener;
         ClimaxListener climaxListener;
         StopListener stopListener;
@@ -371,10 +557,14 @@ namespace Threads
 
     bool Init()
     {
+        if (!REX::W32::GetModuleHandleW(L"OStim.dll")) {
+            logger::critical("OStim.dll is not loaded");
+            return false;
+        }
         OStim::InterfaceExchangeMessage msg;
         SKSE::GetMessagingInterface()->Dispatch(OStim::InterfaceExchangeMessage::MESSAGE_TYPE, &msg, sizeof(msg), "OStim");
         if (!msg.interfaceMap) {
-            logger::critical("OStim is not installed");
+            logger::critical("OStim is loaded but did not answer; update OStim to the latest version");
             return false;
         }
         ostim = static_cast<OStim::ThreadInterface*>(msg.interfaceMap->queryInterface(OStim::ThreadInterface::NAME));
@@ -387,6 +577,7 @@ namespace Threads
             logger::warn("OStim furniture interface {:X} is too old for bed lookups", furniture->getVersion());
             furniture = nullptr;
         }
+        ostim->registerThreadStartListener(&startListener);
         ostim->registerNodeChangedListener(&nodeListener);
         ostim->registerClimaxListener(&climaxListener);
         ostim->registerThreadStopListener(&stopListener);
@@ -638,7 +829,9 @@ namespace Threads
             slot.aggressorMax = 0;
         }
 
+        startingOwnThread = true;
         const auto ostimId = builder->start();
+        startingOwnThread = false;
         if (ostimId < 0) {
             release();
             return -1;
@@ -967,6 +1160,78 @@ namespace Threads
     bool IsActorActive(RE::Actor* a_actor)
     {
         return ostim && a_actor && ostim->getActor(a_actor) != nullptr;
+    }
+
+    // A save made during a scene keeps its actors in the faction, but no scene survives the load, so the co-save lists
+    // them and the load takes them out again.
+    void SaveAnimating(SKSE::SerializationInterface* a_intfc)
+    {
+        std::vector<RE::FormID> ids;
+        {
+            std::scoped_lock guard{ lock };
+            for (const auto& [ostimId, actors] : animating) {
+                for (const auto& handle : actors) {
+                    if (const auto actor = handle.get(); actor && std::ranges::find(ids, actor->GetFormID()) == ids.end()) {
+                        ids.push_back(actor->GetFormID());
+                    }
+                }
+            }
+        }
+        if (!a_intfc->OpenRecord('ANIM', 1)) {
+            return;
+        }
+        const auto count = static_cast<std::uint32_t>(ids.size());
+        a_intfc->WriteRecordData(count);
+        for (const auto id : ids) {
+            a_intfc->WriteRecordData(id);
+        }
+    }
+
+    void LoadAnimating(SKSE::SerializationInterface* a_intfc)
+    {
+        std::uint32_t count = 0;
+        if (!a_intfc->ReadRecordData(count)) {
+            return;
+        }
+        std::scoped_lock guard{ lock };
+        for (std::uint32_t i = 0; i < count; ++i) {
+            RE::FormID id = 0;
+            if (!a_intfc->ReadRecordData(id)) {
+                return;
+            }
+            if (RE::FormID resolved = 0; a_intfc->ResolveFormID(id, resolved)) {
+                staleAnimating.push_back(resolved);
+            }
+        }
+    }
+
+    void RevertAnimating()
+    {
+        std::scoped_lock guard{ lock };
+        animating.clear();
+        staleAnimating.clear();
+    }
+
+    void ClearStaleAnimating()
+    {
+        std::vector<RE::FormID> ids;
+        {
+            std::scoped_lock guard{ lock };
+            ids.swap(staleAnimating);
+        }
+        auto* faction = AnimatingFaction();
+        if (!faction) {
+            return;
+        }
+        for (const auto id : ids) {
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(id);
+            if (actor && !IsActorActive(actor)) {
+                actor->RemoveFromFaction(faction);
+            }
+        }
+        if (!ids.empty()) {
+            logger::info("Animating faction: cleared {} actor(s) a save made during a scene", ids.size());
+        }
     }
 
     RE::TESQuest* GetQuest(std::int32_t a_tid)

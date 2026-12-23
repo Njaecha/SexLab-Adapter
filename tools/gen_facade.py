@@ -194,14 +194,26 @@ def write_coverage(contract, path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--classic", required=True)
-    ap.add_argument("--slpp", required=True)
-    ap.add_argument("--slso", required=True)
+    ap.add_argument("--classic")
+    ap.add_argument("--slpp")
+    ap.add_argument("--slso")
     ap.add_argument("--out", required=True)
     ap.add_argument("--contract", required=True)
+    ap.add_argument("--from-contract", action="store_true",
+                    help="regenerate from the committed contract instead of parsing the SexLab sources")
     a = ap.parse_args()
-    classic_dir, slpp_dir, slso_dir, out_dir = Path(a.classic), Path(a.slpp), Path(a.slso), Path(a.out)
+    out_dir = Path(a.out)
     out_dir.mkdir(parents=True, exist_ok=True)
+    if a.from_contract:
+        contract = json.loads(Path(a.contract).read_text(encoding="utf-8"))
+        for name, s in contract.items():
+            (out_dir / f"{name}.psc").write_text(emit(s), encoding="ascii", errors="replace", newline="")
+        write_coverage(contract, Path(a.contract).with_name("coverage.md"))
+        print(f"{len(contract)} scripts (from contract)")
+        return
+    if not (a.classic and a.slpp and a.slso):
+        ap.error("--classic, --slpp and --slso are required unless --from-contract is given")
+    classic_dir, slpp_dir, slso_dir = Path(a.classic), Path(a.slpp), Path(a.slso)
     contract = {}
     for name in CLASSIC_SCRIPTS:
         s = parse(classic_dir / f"{name}.psc")

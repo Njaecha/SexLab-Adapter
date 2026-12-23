@@ -113,8 +113,9 @@ FUNCTIONS = {
         "EndWhile",
         "Return True",
     ],
-    "sslThreadModel.SetAnimations": ["SexLabInterface.BuilderSetRequest(tid, SexLabInterface.RequestOf(AnimationList), False)", 'SexLabInterface.ThreadSetVar(tid, "scenes", SexLabInterface.ScenesOf(AnimationList))'],
-    "sslThreadModel.SetForcedAnimations": ["SexLabInterface.BuilderSetRequest(tid, SexLabInterface.RequestOf(AnimationList), False)", 'SexLabInterface.ThreadSetVar(tid, "scenes", SexLabInterface.ScenesOf(AnimationList))'],
+    # On a running thread the new list also moves the scene, unless the current scene is already in it.
+    "sslThreadModel.SetAnimations": ["SexLabInterface.BuilderSetRequest(tid, SexLabInterface.RequestOf(AnimationList), False)", 'SexLabInterface.ThreadSetVar(tid, "scenes", SexLabInterface.ScenesOf(AnimationList))', "SexLabInterface.SwitchScene(tid, -1, True)"],
+    "sslThreadModel.SetForcedAnimations": ["SexLabInterface.BuilderSetRequest(tid, SexLabInterface.RequestOf(AnimationList), False)", 'SexLabInterface.ThreadSetVar(tid, "scenes", SexLabInterface.ScenesOf(AnimationList))', "SexLabInterface.SwitchScene(tid, -1, True)"],
     "sslThreadModel.AddAnimation": [
         "If AddAnimation",
         "\tSexLabInterface.BuilderSetRequest(tid, AddAnimation.RequestID, !ForceTo)",
