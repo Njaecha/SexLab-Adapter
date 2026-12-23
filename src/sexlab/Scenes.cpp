@@ -35,7 +35,7 @@ namespace Scenes
         // Base OStim's own scenes are utility scenes, not SexLab-style animations.
         bool Offered(const Scene& a_scene)
         {
-            return !a_scene.transition && a_scene.firstStage.empty() && !a_scene.id.starts_with("ostim");
+            return !a_scene.transition && a_scene.firstStage.empty() && !a_scene.id.starts_with("ostim") && !Translation::IsBlacklisted(a_scene.tags);
         }
 
         // Packs name an animation's stages Name-1, Name-2 and so on. A stage 1 that is a transition doesn't count.
@@ -59,9 +59,6 @@ namespace Scenes
         void LinkStages(std::unordered_map<std::string, Scene>& a_scenes)
         {
             for (auto& [id, scene] : a_scenes) {
-                if (scene.transition) {
-                    continue;
-                }
                 for (auto previous = PreviousStage(a_scenes, id); !previous.empty(); previous = PreviousStage(a_scenes, previous)) {
                     scene.firstStage = previous;
                 }
@@ -150,7 +147,7 @@ namespace Scenes
 
         bool Matches(const Scene& a_scene, const Filter& a_filter)
         {
-            if (!Offered(a_scene) || !a_scene.enabled || Translation::IsBlacklisted(a_scene.tags)) {
+            if (!Offered(a_scene) || !a_scene.enabled) {
                 return false;
             }
             if (a_scene.noRandom && a_filter.required.empty() && a_filter.optional.empty()) {

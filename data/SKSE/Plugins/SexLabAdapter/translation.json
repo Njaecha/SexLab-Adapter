@@ -121,6 +121,7 @@
     "malemasturbation": [
       "Masturbation"
     ],
+    "devicemasturbation": ["Masturbation"],
     "femalemasturbation": [
       "Masturbation"
     ],
@@ -300,10 +301,12 @@
       "Breast"
     ],
     "intro": [
-      "LeadIn"
+      "LeadIn",
+      "NoSwap"
     ],
     "idle": [
-      "LeadIn"
+      "LeadIn",
+      "NoSwap"
     ]
   },
   "actorTags": {
@@ -340,7 +343,7 @@
     "forced",
     "rape"
   ],
-  "sceneTagBlacklist": "idle,intro",
+  "sceneTagBlacklist": "idle,intro,sexlabobject",
   "raceKeys": {
     "OCrAtronachFlameRace": "FlameAtronach",
     "OCrAtronachFrostRace": "FrostAtronach",

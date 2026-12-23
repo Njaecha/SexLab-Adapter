@@ -27,6 +27,8 @@ namespace Threads
     std::int32_t FindByActor(RE::Actor* a_actor);
     bool IsBusy(std::int32_t a_tid);
     bool IsRunning(std::int32_t a_tid);
+    bool HasStarted(std::int32_t a_tid);  // OStim's thread exists; a running player thread can still be waiting for it
+    void Abandon(std::int32_t a_tid);     // ends a thread that OStim accepted but never started
     std::int32_t GetRequest(std::int32_t a_tid);
     std::int32_t GetOStimId(std::int32_t a_tid);
     std::vector<RE::Actor*> GetOStimActors(std::int32_t a_tid);

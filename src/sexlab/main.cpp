@@ -66,7 +66,7 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
 {
     InitLogger();
     SKSE::Init(a_skse, false);
-    logger::info("SexLabUtil (SexLab Adapter) loaded");
+    logger::info("SexLabUtil (SexLab Adapter {}) loaded", ADAPTER_VERSION);
 
     SKSE::GetMessagingInterface()->RegisterListener(OnMessage);
     SKSE::GetPapyrusInterface()->Register(Papyrus::Register);

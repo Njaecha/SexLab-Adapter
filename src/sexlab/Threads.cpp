@@ -24,6 +24,7 @@ namespace Threads
             bool active{ false };
             std::int32_t serial{ 0 };
             std::int32_t ostimId{ -1 };
+            bool started{ false };  // OStim reported the thread
             std::int32_t request{ 0 };
             std::vector<RE::ActorHandle> actors;
             std::vector<RE::ActorHandle> ostimActors;
@@ -161,12 +162,17 @@ namespace Threads
 
         Slot* FindActive(std::int32_t a_ostimId)
         {
+            // Two player starts can share id 0 until OStim drops one of them.
+            Slot* waiting = nullptr;
             for (auto& slot : slots) {
                 if (slot.active && slot.ostimId == a_ostimId) {
-                    return &slot;
+                    if (slot.started) {
+                        return &slot;
+                    }
+                    waiting = waiting ? waiting : &slot;
                 }
             }
-            return nullptr;
+            return waiting;
         }
 
         std::vector<RE::ActorHandle> ActorsOf(OStim::Thread* a_thread)
@@ -192,6 +198,7 @@ namespace Threads
             Slot slot;
             slot.active = true;
             slot.ostimId = a_ostimId;
+            slot.started = true;
             slot.ostimActors = ActorsOf(thread);
             slot.hasPlayer = thread->isPlayerThread();
             if (node) {
@@ -220,23 +227,36 @@ namespace Threads
 
             const bool leadIn = slot.leadIn;
             std::int32_t tid = -1;
+            bool known = false;
             {
                 std::scoped_lock guard{ lock };
+                const auto same = [&](const Slot& a_slot) { return a_slot.active && std::ranges::is_permutation(a_slot.ostimActors, slot.ostimActors); };
                 const auto ours = [&](const Slot& a_slot) {
                     return a_slot.active && (a_slot.ostimId == a_ostimId || std::ranges::find_first_of(a_slot.ostimActors, slot.ostimActors) != a_slot.ostimActors.end());
                 };
-                if (std::ranges::any_of(slots, ours)) {
-                    return;
+                auto it = std::ranges::find_if(slots, same);
+                if (it == slots.end()) {
+                    it = std::ranges::find_if(slots, ours);
                 }
-                const auto free = std::ranges::find_if(slots, IsFree);
-                if (free == slots.end()) {
-                    logger::warn("OStim thread {}: all {} thread slots busy, SexLab mods won't see it", a_ostimId, kSlots);
-                    return;
+                known = it != slots.end();
+                if (known) {
+                    it->started = true;
+                } else {
+                    it = std::ranges::find_if(slots, IsFree);
+                    if (it == slots.end()) {
+                        logger::warn("OStim thread {}: all {} thread slots busy, SexLab mods won't see it", a_ostimId, kSlots);
+                        return;
+                    }
+                    slot.serial = nextSerial++;
+                    *it = std::move(slot);
                 }
-                tid = static_cast<std::int32_t>(free - slots.begin());
-                slot.serial = nextSerial++;
-                *free = std::move(slot);
+                tid = static_cast<std::int32_t>(it - slots.begin());
             }
+            if (known) {
+                Calm::OnSceneStart(tid);
+                return;
+            }
+            Calm::Resume(tid, positions);
             logger::info("Thread {}: OStim started thread {} with scene {}", tid, a_ostimId, GetScene(tid));
             if (auto* quest = GetQuest(tid)) {
                 CallGlobal("OnThreadStart", quest, std::vector<RE::Actor*>{ positions }, bool{ leadIn });
@@ -248,6 +268,14 @@ namespace Threads
             const auto event = a_slot.orgasmPending ? "OrgasmEnd" : "StageEnd";
             a_slot.orgasmPending = false;
             return event;
+        }
+
+        void Ended(std::int32_t a_tid, const std::string& a_endEvent)
+        {
+            Calm::OnSceneEnd(a_tid);
+            if (auto* quest = GetQuest(a_tid)) {
+                CallGlobal("OnThreadEnd", quest, RE::BSFixedString{ a_endEvent });
+            }
         }
 
         void OnStopped(std::int32_t a_ostimId)
@@ -266,10 +294,7 @@ namespace Threads
                 return;
             }
             logger::info("Thread {}: OStim thread {} stopped", tid, a_ostimId);
-            Calm::OnSceneEnd(tid);
-            if (auto* quest = GetQuest(tid)) {
-                CallGlobal("OnThreadEnd", quest, RE::BSFixedString{ endEvent });
-            }
+            Ended(tid, endEvent);
         }
 
         void OnNodeChanged(std::int32_t a_ostimId)
@@ -648,6 +673,7 @@ namespace Threads
                 slots[tid].active = true;
                 slots[tid].reserved = false;
                 slots[tid].ostimId = -1;
+                slots[tid].started = false;
                 slots[tid].ResetBuilder();
             }
         }
@@ -808,6 +834,30 @@ namespace Threads
         }
         std::scoped_lock guard{ lock };
         return slots[a_tid].active;
+    }
+
+    bool HasStarted(std::int32_t a_tid)
+    {
+        if (!Valid(a_tid)) {
+            return false;
+        }
+        std::scoped_lock guard{ lock };
+        return slots[a_tid].active && slots[a_tid].started;
+    }
+
+    void Abandon(std::int32_t a_tid)
+    {
+        std::string endEvent;
+        {
+            std::scoped_lock guard{ lock };
+            if (!Valid(a_tid) || !slots[a_tid].active || slots[a_tid].started) {
+                return;
+            }
+            slots[a_tid].active = false;
+            endEvent = TakeEndEvent(slots[a_tid]);
+        }
+        logger::warn("Thread {}: OStim never started it", a_tid);
+        Ended(a_tid, endEvent);
     }
 
     std::int32_t GetRequest(std::int32_t a_tid)

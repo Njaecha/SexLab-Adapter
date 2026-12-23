@@ -9,6 +9,7 @@ namespace
 {
     constexpr float kRadius = 10240.0f;      // outdoors; indoors the whole cell is calmed
     constexpr float kReleaseDelay = 5.0f;    // also covers mods that start the next scene right after one ends
+    constexpr float kStartTimeout = 15.0f;   // OStim accepted a player scene but never started it; prompts and dialogue don't count
     constexpr float kPendingTimeout = 60.0f;  // the script that asked for the scene never came back
 
     enum class Role
@@ -23,6 +24,7 @@ namespace
         std::int32_t id{ 0 };
         std::int32_t tid{ -1 };
         float secondsLeft{ 0.0f };  // 0 = until the scene ends
+        bool awaitingStart{ false };
         bool ending{ false };
         std::vector<RE::FormID> inScene;
         std::vector<RE::FormID> hostiles;
@@ -139,17 +141,36 @@ namespace
         static inline REL::Relocation<decltype(thunk)> func;
     };
 
+    // OStim holds a player start until dialogue ends and its prompts (UIExtensions' "CustomMenu" if installed) are answered.
+    bool IsStartOnHold()
+    {
+        auto* ui = RE::UI::GetSingleton();
+        return ui && (ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) || ui->IsMenuOpen("CustomMenu"sv));
+    }
+
     void Tick(float a_delta)
     {
         if (!anyCalmed) {
             return;
         }
-        std::unique_lock guard{ lock };
-        const auto removed = std::erase_if(holds, [a_delta](Hold& a_hold) {
-            return a_hold.secondsLeft > 0.0f && (a_hold.secondsLeft -= a_delta) <= 0.0f;
-        });
-        if (removed > 0) {
-            Rebuild();
+        std::vector<std::int32_t> abandoned;
+        {
+            std::unique_lock guard{ lock };
+            const auto removed = std::erase_if(holds, [&](Hold& a_hold) {
+                if (a_hold.secondsLeft <= 0.0f || (a_hold.awaitingStart && IsStartOnHold()) || (a_hold.secondsLeft -= a_delta) > 0.0f) {
+                    return false;
+                }
+                if (a_hold.awaitingStart) {
+                    abandoned.push_back(a_hold.tid);
+                }
+                return true;
+            });
+            if (removed > 0) {
+                Rebuild();
+            }
+        }
+        for (const auto tid : abandoned) {
+            Threads::Abandon(tid);
         }
     }
 
@@ -220,11 +241,53 @@ namespace Calm
                 return;
             }
             it->tid = a_tid;
-            it->secondsLeft = 0.0f;
+            it->secondsLeft = kStartTimeout;
+            it->awaitingStart = true;
         }
         if (!Threads::IsRunning(a_tid)) {  // it ended before we got here
             OnSceneEnd(a_tid);
+        } else if (Threads::HasStarted(a_tid)) {
+            OnSceneStart(a_tid);
         }
+    }
+
+    void OnSceneStart(std::int32_t a_tid)
+    {
+        std::unique_lock guard{ lock };
+        for (auto& hold : holds) {
+            if (hold.tid == a_tid && hold.awaitingStart) {
+                hold.awaitingStart = false;
+                hold.secondsLeft = 0.0f;
+            }
+        }
+    }
+
+    void Resume(std::int32_t a_tid, const std::vector<RE::Actor*>& a_actors)
+    {
+        std::vector<RE::FormID> actors;
+        for (const auto* actor : a_actors) {
+            actors.push_back(actor->GetFormID());
+        }
+        std::unique_lock guard{ lock };
+        const auto it = std::ranges::find_if(holds, [&](const Hold& a_hold) {
+            return a_hold.ending && std::ranges::find_first_of(a_hold.inScene, actors) != a_hold.inScene.end();
+        });
+        if (it == holds.end()) {
+            return;
+        }
+        // Whoever left the scene is still beside it.
+        for (const auto id : it->inScene) {
+            if (std::ranges::find(it->hostiles, id) == it->hostiles.end()) {
+                it->hostiles.push_back(id);
+            }
+        }
+        std::erase_if(it->hostiles, [&](RE::FormID a_id) { return std::ranges::find(actors, a_id) != actors.end(); });
+        it->inScene = std::move(actors);
+        it->tid = a_tid;
+        it->ending = false;
+        it->secondsLeft = 0.0f;
+        Rebuild();
+        logger::info("Calm {}: carried over to thread {}", it->id, a_tid);
     }
 
     void OnSceneEnd(std::int32_t a_tid)
@@ -233,6 +296,7 @@ namespace Calm
         for (auto& hold : holds) {
             if (hold.tid == a_tid && !hold.ending) {
                 hold.ending = true;
+                hold.awaitingStart = false;
                 hold.secondsLeft = kReleaseDelay;
             }
         }

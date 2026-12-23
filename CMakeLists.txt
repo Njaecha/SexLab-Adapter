@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(
     SexLabAdapter
-    VERSION 0.1.0
+    VERSION 1.1.0
     DESCRIPTION "SexLab API for OStim users"
     LANGUAGES CXX)
 
@@ -30,6 +30,7 @@ target_include_directories(SexLabUtil PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/extern/OStim)
 target_compile_features(SexLabUtil PRIVATE cxx_std_23)
+set_source_files_properties(src/sexlab/main.cpp PROPERTIES COMPILE_DEFINITIONS "ADAPTER_VERSION=\"${PROJECT_VERSION}\"")
 target_compile_definitions(SexLabUtil PRIVATE _ITERATOR_DEBUG_LEVEL=0 $<$<CONFIG:Release,RelWithDebInfo>:NDEBUG>)
 target_compile_options(SexLabUtil PRIVATE /Zc:preprocessor /Zc:enumTypes /Zc:templateScope /utf-8 /external:W0 /bigobj)
 target_precompile_headers(SexLabUtil PRIVATE src/common/PCH.h)

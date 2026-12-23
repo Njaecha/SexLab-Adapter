@@ -237,7 +237,7 @@ namespace Papyrus
             if (serial <= 0) {
                 return 0;
             }
-            const auto scene = Scenes::Lower(Threads::GetScene(a_tid));
+            const auto scene = Scenes::Lower(Scenes::FirstStage(Threads::GetScene(a_tid)));
             const auto registered = scene.empty() ? 0 : Requests::FindRegistered([&](const Requests::Request& a_request) { return RegisteredScene(a_request) == scene; });
             return registered > 0 ? registered : -serial;
         }
@@ -396,7 +396,7 @@ namespace Papyrus
         std::vector<std::string> ProxyTags(RE::StaticFunctionTag*, std::int32_t a_id) { return ProxyTagList(a_id); }
         bool ProxyHasTag(RE::StaticFunctionTag*, std::int32_t a_id, RE::BSFixedString a_tag)
         {
-            if (const auto scene = ProxySceneData(a_id); scene && a_id > 0) {
+            if (const auto scene = ProxySceneData(a_id); scene && (a_id > 0 || Scenes::HasTag(*scene, a_tag.c_str()))) {
                 return Scenes::HasTag(*scene, a_tag.c_str());
             }
             return Contains(ProxyTagList(a_id), a_tag.c_str());
