@@ -344,6 +344,24 @@
     "rape"
   ],
   "sceneTagBlacklist": "idle,intro,sexlabobject",
+  "deviceSceneTag": "deviousdevice",
+  "deviceRequestTags": [
+    "deviousdevice",
+    "armbinder",
+    "bbyoke",
+    "bound",
+    "chastity",
+    "chastitybelt",
+    "cuffed",
+    "cuffs",
+    "ddelbowbindersolo",
+    "elbowbinder",
+    "elbowtie",
+    "frontcuffs",
+    "hogtied",
+    "petsuit",
+    "yoke"
+  ],
   "raceKeys": {
     "OCrAtronachFlameRace": "FlameAtronach",
     "OCrAtronachFrostRace": "FrostAtronach",

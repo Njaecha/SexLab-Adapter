@@ -48,6 +48,7 @@ String[] Function AllRaceKeys() Global Native
 Race[] Function RacesForKey(String RaceKeyName) Global Native
 Function AddRaceKey(Race RaceRef, String RaceKeyName) Global Native
 String[] Function SceneQuery(Int RequestID, Bool HasVictim) Global Native
+String[] Function RequestScenes(Int RequestID, Bool HasVictim, Actor[] Actors) Global Native
 Int Function StartThread(Actor[] Positions, Actor[] Actors, Actor Victim, String SceneID, Bool AllowBed, String Hooks, Int RequestID, Int ReservedThread) Global Native
 Int Function CalmBegin(Actor[] Positions) Global Native
 Function CalmBind(Int CalmID, Int ThreadID) Global Native
@@ -347,6 +348,7 @@ Int Function StartCalmed(Actor[] Positions, Int RequestID, Actor Victim, Bool Al
 	Int i = 0
 	If Victim
 		sorted = SortActors(Positions, Without(Positions, Victim))
+		sceneId = SceneForRequest(sorted, RequestID, True)
 		While sceneId == "" && i < lastQuery
 			sceneId = FindScene(sorted, q, i)
 			i += 6
@@ -356,6 +358,9 @@ Int Function StartCalmed(Actor[] Positions, Int RequestID, Actor Victim, Bool Al
 	If sceneId == ""
 		sorted = SortActors(Positions, ActorArray(None, None, None, None, None))
 		i = 0
+		If !Victim
+			sceneId = SceneForRequest(sorted, RequestID, False)
+		EndIf
 		While sceneId == "" && i + 5 < q.Length
 			sceneId = FindScene(sorted, q, i)
 			i += 6
@@ -364,7 +369,7 @@ Int Function StartCalmed(Actor[] Positions, Int RequestID, Actor Victim, Bool Al
 	EndIf
 	If sceneId == ""
 		sorted = SortActors(Positions, ActorArray(None, None, None, None, None))
-		sceneId = FirstStage(OLibrary.GetRandomSceneSuperloadCSV(sorted, SceneTagBlacklist = "idle,intro"))
+		sceneId = FirstStage(OLibrary.GetRandomSceneSuperloadCSV(sorted, SceneTagBlacklist = "idle,intro,sexlabobject"))
 		If sceneId != ""
 			Debug.Trace("[SexLabAdapter] request " + RequestID + " matched no tagged query; using any scene: " + sceneId)
 			Return StartThread(Positions, sorted, Victim, sceneId, AllowBed, Hooks, RequestID, ReservedThread)
@@ -427,6 +432,11 @@ Function AdvanceScene(Int ThreadID, Bool Backwards) Global
 	EndIf
 	String current = OThread.GetScene(ostimId)
 	Actor[] actors = ThreadOStimActors(ThreadID)
+	String other = SceneForRequest(actors, ThreadRequest(ThreadID), ThreadVictim(ThreadID) != None, ostimId, current)
+	If other != ""
+		OThread.NavigateTo(ostimId, other)
+		Return
+	EndIf
 	String[] q = SceneQuery(ThreadRequest(ThreadID), ThreadVictim(ThreadID) != None)
 	Int i = 0
 	While i + 5 < q.Length
@@ -527,6 +537,10 @@ String Function SceneForThread(Int ThreadID, Int OStimID, Int RequestID) Global
 		Return ""
 	EndIf
 	Actor[] actors = ThreadOStimActors(ThreadID)
+	String own = SceneForRequest(actors, RequestID, ThreadVictim(ThreadID) != None, OStimID)
+	If own != ""
+		Return own
+	EndIf
 	String[] q = SceneQuery(RequestID, ThreadVictim(ThreadID) != None)
 	Int i = 0
 	While i + 5 < q.Length
@@ -568,6 +582,24 @@ Function ClearThread(Int ThreadID, String NewState) Global
 		thread.FUForced = NoAnims()
 		thread.GoToState(NewState)
 	EndIf
+EndFunction
+
+; From the adapter's own list. OStimID: a running thread the scene must fit the furniture of. Current: its scene now.
+String Function SceneForRequest(Actor[] Actors, Int RequestID, Bool HasVictim, Int OStimID = -1, String Current = "") Global
+	String[] found = RequestScenes(RequestID, HasVictim, Actors)
+	Int i = 0
+	While i < found.Length
+		If found[i] != FirstStage(Current) && (OStimID < 0 || SceneFitsPlace(OStimID, found[i])) && ActorsFit(Actors, found[i])
+			Return found[i]
+		EndIf
+		i += 1
+	EndWhile
+	Return ""
+EndFunction
+
+; OStim lists the scenes these actors can reach. Two steps away from a scene is the scene itself, if they fit it.
+Bool Function ActorsFit(Actor[] Actors, String SceneID) Global
+	Return OLibrary.GetScenesInRange(SceneID, Actors, 2).Find(SceneID) >= 0
 EndFunction
 
 String Function FindScene(Actor[] Actors, String[] q, Int i) Global
@@ -999,8 +1031,13 @@ Bool Function NavigateByTags(Int ThreadID, String Tags) Global
 	EndIf
 	Actor[] actors = ThreadOStimActors(ThreadID)
 	sslBaseAnimation request = MakeRequest(actors.Length, Tags, "", False)
-	String[] q = SceneQuery(request.RequestID, ThreadVictim(ThreadID) != None)
 	String current = OThread.GetScene(ostimId)
+	String own = SceneForRequest(actors, request.RequestID, ThreadVictim(ThreadID) != None, ostimId, current)
+	If own != ""
+		OThread.NavigateTo(ostimId, own)
+		Return True
+	EndIf
+	String[] q = SceneQuery(request.RequestID, ThreadVictim(ThreadID) != None)
 	Int i = 0
 	While i + 5 < q.Length
 		String next = FindScene(actors, q, i)

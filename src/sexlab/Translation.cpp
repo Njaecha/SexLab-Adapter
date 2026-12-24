@@ -21,6 +21,8 @@ namespace Translation
         std::unordered_set<std::string> aggressionTags;
         std::vector<std::string> aggressionSceneTags;
         std::string alwaysBlacklist;
+        std::string deviceSceneTag;
+        std::unordered_set<std::string> deviceRequestTags;
         std::unordered_map<std::string, std::string> raceKeys;
         std::unordered_map<std::string, std::pair<std::int32_t, std::int32_t>> interactions;
         std::unordered_map<std::string, std::vector<std::string>> nameTags;
@@ -146,6 +148,10 @@ namespace Translation
                 }
             }
             alwaysBlacklist = root.value("sceneTagBlacklist", "");
+            deviceSceneTag = Lower(root.value("deviceSceneTag", ""));
+            for (const auto& tag : root.value("deviceRequestTags", std::vector<std::string>{})) {
+                deviceRequestTags.insert(Lower(tag));
+            }
             if (const auto it = root.find("raceKeys"); it != root.end()) {
                 for (const auto& [keyword, key] : it->items()) {
                     raceKeys[Lower(keyword)] = key.get<std::string>();
@@ -277,10 +283,46 @@ namespace Translation
         return out;
     }
 
-    bool IsBlacklisted(const std::vector<std::string>& a_sceneTags)
+    bool IsSexual(const std::vector<std::string>& a_slTags)
+    {
+        static const std::unordered_set<std::string> sexual{
+            "anal", "blowjob", "boobjob", "breastfeeding", "breastsucking", "buttjob", "cunnilingus", "deepthroat", "facesitting", "facial",
+            "fingering", "fisting", "footjob", "grinding", "handjob", "masturbation", "oral", "penetration", "rimming", "toys", "tribadism", "vaginal"
+        };
+        return std::ranges::any_of(a_slTags, [](const std::string& a_tag) { return sexual.contains(Lower(a_tag)); });
+    }
+
+    bool IsBlacklisted(const std::vector<std::string>& a_sceneTags, bool a_devices)
     {
         const auto list = "," + Lower(alwaysBlacklist) + ",";
-        return std::ranges::any_of(a_sceneTags, [&](const std::string& a_tag) { return !a_tag.empty() && list.contains("," + Lower(a_tag) + ","); });
+        const bool shown = a_devices && IsDeviceScene(a_sceneTags);
+        return std::ranges::any_of(a_sceneTags, [&](const std::string& a_tag) {
+            const auto tag = Lower(a_tag);
+            return !tag.empty() && !(shown && tag == "sexlabobject") && list.contains("," + tag + ",");
+        });
+    }
+
+    bool IsDeviceScene(const std::vector<std::string>& a_sceneTags)
+    {
+        const auto has = [&](std::string_view a_wanted) { return std::ranges::any_of(a_sceneTags, [&](const std::string& a_tag) { return Lower(a_tag) == a_wanted; }); };
+        return !deviceSceneTag.empty() && has(deviceSceneTag) && has("sexlabobject");
+    }
+
+    bool AsksForDevice(const std::vector<std::string>& a_requestTags)
+    {
+        return std::ranges::any_of(a_requestTags, [](const std::string& a_tag) { return deviceRequestTags.contains(Lower(a_tag)); });
+    }
+
+    bool WantsAggression(const Requests::Request& a_request, bool a_hasVictim)
+    {
+        const auto listed = [](const std::vector<std::string>& a_tags) { return std::ranges::any_of(a_tags, [](const std::string& a_tag) { return IsAggressionTag(a_tag); }); };
+        if (a_hasVictim) {
+            return true;
+        }
+        if (listed(a_request.suppress) && !a_request.HasContext("aggressive")) {
+            return false;
+        }
+        return listed(a_request.tags) || listed(a_request.optional) || listed(a_request.contexts);
     }
 
     std::vector<Query> BuildQueries(const Requests::Request& a_request, bool a_hasVictim)

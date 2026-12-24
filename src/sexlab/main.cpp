@@ -1,5 +1,6 @@
 #include "common/Arousal.h"
 #include "sexlab/Calm.h"
+#include "sexlab/FreeCamera.h"
 #include "sexlab/Papyrus.h"
 #include "sexlab/Requests.h"
 #include "sexlab/Registry.h"
@@ -38,8 +39,10 @@ namespace
             Translation::Load();
             Actors::BuildRaceKeys();
             Scenes::BuildAsync();
+            FreeCamera::InstallHooks();
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
+            FreeCamera::InstallHooks();
             Arousal::Keep("KeepOStim");
             if (auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton()) {
                 RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
@@ -47,6 +50,7 @@ namespace
             }
             break;
         case SKSE::MessagingInterface::kNewGame:
+            FreeCamera::InstallHooks();
             Arousal::Keep("KeepOStim");
             break;
         default:
@@ -79,6 +83,7 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
     });
     serialization->SetRevertCallback([](SKSE::SerializationInterface*) {
         Calm::Clear();
+        FreeCamera::Clear();
         Threads::Revert();
         Requests::Revert();
         Registry::Revert();

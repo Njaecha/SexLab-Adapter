@@ -2,6 +2,7 @@
 
 #include "sexlab/Actors.h"
 #include "sexlab/Calm.h"
+#include "sexlab/FreeCamera.h"
 #include "sexlab/Requests.h"
 #include "sexlab/Translation.h"
 
@@ -107,15 +108,6 @@ namespace Threads
             return out;
         }
 
-        bool IsSexual(const std::vector<std::string>& a_tags)
-        {
-            static const std::unordered_set<std::string> sexual{
-                "anal", "blowjob", "boobjob", "breastfeeding", "breastsucking", "buttjob", "cunnilingus", "deepthroat", "facesitting", "facial",
-                "fingering", "fisting", "footjob", "grinding", "handjob", "masturbation", "oral", "penetration", "rimming", "toys", "tribadism", "vaginal"
-            };
-            return std::ranges::any_of(a_tags, [](const std::string& a_tag) { return sexual.contains(Scenes::Lower(a_tag)); });
-        }
-
         // Callers may spell a scene id in any case; OStim reports it in lower case.
         bool SameScene(const std::string& a_left, const std::string& a_right)
         {
@@ -204,7 +196,7 @@ namespace Threads
             if (node) {
                 slot.tags = Translation::SLTags(node);
                 slot.targetedActions = TargetedActions(node);
-                slot.sexual = IsSexual(slot.tags);
+                slot.sexual = Translation::IsSexual(slot.tags);
                 slot.scene = slot.lastNode = node->getNodeID() ? node->getNodeID() : "";
             }
             slot.aggressive = std::ranges::any_of(slot.tags, [](const std::string& a_tag) { return Translation::IsAggressionTag(a_tag); });
@@ -257,6 +249,9 @@ namespace Threads
                 return;
             }
             Calm::Resume(tid, positions);
+            if (HasPlayer(tid) && !IsPlayerInScene(tid)) {
+                FreeCamera::OnSceneStart();
+            }
             logger::info("Thread {}: OStim started thread {} with scene {}", tid, a_ostimId, GetScene(tid));
             if (auto* quest = GetQuest(tid)) {
                 CallGlobal("OnThreadStart", quest, std::vector<RE::Actor*>{ positions }, bool{ leadIn });
@@ -270,9 +265,12 @@ namespace Threads
             return event;
         }
 
-        void Ended(std::int32_t a_tid, const std::string& a_endEvent)
+        void Ended(std::int32_t a_tid, const std::string& a_endEvent, bool a_ran)
         {
             Calm::OnSceneEnd(a_tid);
+            if (HasPlayer(a_tid)) {
+                FreeCamera::OnSceneEnd(a_ran);
+            }
             if (auto* quest = GetQuest(a_tid)) {
                 CallGlobal("OnThreadEnd", quest, RE::BSFixedString{ a_endEvent });
             }
@@ -294,7 +292,7 @@ namespace Threads
                 return;
             }
             logger::info("Thread {}: OStim thread {} stopped", tid, a_ostimId);
-            Ended(tid, endEvent);
+            Ended(tid, endEvent, true);
         }
 
         void OnNodeChanged(std::int32_t a_ostimId)
@@ -411,7 +409,7 @@ namespace Threads
                     }
                     UpdateActors(*slot, std::move(actors));
                     if (node) {
-                        slot->sexual = IsSexual(tags);
+                        slot->sexual = Translation::IsSexual(tags);
                     }
                     slot->tags = std::move(tags);
                     slot->targetedActions = std::move(targeted);
@@ -653,6 +651,16 @@ namespace Threads
             return -1;
         }
 
+        // Before a slot is claimed, so a refused scene keeps the mod's reserved thread for the next try.
+        RE::TESObjectREFR* furnitureRef = nullptr;
+        if (const auto chosen = Scenes::Get(a_scene); chosen && !chosen->furniture.empty() && chosen->furniture != "none") {
+            furnitureRef = a_allowBed ? NearestFurniture(a_actors.front(), chosen->furniture) : nullptr;
+            if (!furnitureRef) {
+                logger::info("StartThread: no free {} on this floor for scene {}", chosen->furniture, a_scene);
+                return -1;
+            }
+        }
+
         std::int32_t tid = -1;
         {
             std::scoped_lock guard{ lock };
@@ -671,6 +679,7 @@ namespace Threads
                     slots[tid].vars.clear();
                 }
                 slots[tid].active = true;
+                slots[tid].hasPlayer = false;
                 slots[tid].reserved = false;
                 slots[tid].ostimId = -1;
                 slots[tid].started = false;
@@ -701,12 +710,6 @@ namespace Threads
             }
             if (!dominants.empty()) {
                 builder->setDominantActors(static_cast<std::uint32_t>(dominants.size()), dominants.data());
-            }
-        }
-        RE::TESObjectREFR* furnitureRef = nullptr;
-        if (a_allowBed) {
-            if (const auto chosen = Scenes::Get(a_scene); chosen && !chosen->furniture.empty()) {
-                furnitureRef = NearestFurniture(a_actors.front(), chosen->furniture);
             }
         }
         if (furnitureRef) {
@@ -756,7 +759,7 @@ namespace Threads
             slot.aggressive = aggressive;
             slot.stage = 1;
             slot.orgasmPending = false;
-            slot.sexual = first ? std::optional<bool>{ IsSexual(slot.tags) } : std::nullopt;
+            slot.sexual = first ? std::optional<bool>{ Translation::IsSexual(slot.tags) } : std::nullopt;
             slot.leadIn = false;
             slot.actorsChanged = false;
             slot.orgasms.clear();
@@ -764,8 +767,15 @@ namespace Threads
             slot.aggressorMax = 0;
         }
 
+        const bool firstPlayerScene = HasPlayer(tid) && !IsPlayerInScene(tid);
+        if (firstPlayerScene) {
+            FreeCamera::OnSceneStart();
+        }
         const auto ostimId = builder->start();
         if (ostimId < 0) {
+            if (firstPlayerScene) {
+                FreeCamera::OnSceneEnd(false);
+            }
             release();
             return -1;
         }
@@ -776,7 +786,7 @@ namespace Threads
                 const auto node = thread->getCurrentNode();
                 if (node) {
                     slots[tid].tags = Translation::SLTags(node);
-                    slots[tid].sexual = IsSexual(slots[tid].tags);
+                    slots[tid].sexual = Translation::IsSexual(slots[tid].tags);
                 }
                 slots[tid].targetedActions = TargetedActions(node);
                 if (node && node->getNodeID()) {
@@ -827,6 +837,17 @@ namespace Threads
         return !IsFree(slots[a_tid]);
     }
 
+    bool IsPlayerInScene(std::int32_t a_except)
+    {
+        std::scoped_lock guard{ lock };
+        for (std::int32_t i = 0; i < kSlots; ++i) {
+            if (i != a_except && slots[i].active && slots[i].hasPlayer) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool IsRunning(std::int32_t a_tid)
     {
         if (!Valid(a_tid)) {
@@ -857,7 +878,7 @@ namespace Threads
             endEvent = TakeEndEvent(slots[a_tid]);
         }
         logger::warn("Thread {}: OStim never started it", a_tid);
-        Ended(a_tid, endEvent);
+        Ended(a_tid, endEvent, false);
     }
 
     std::int32_t GetRequest(std::int32_t a_tid)
@@ -1273,6 +1294,35 @@ namespace Threads
 
     namespace
     {
+        // By an actor, or by a running scene (which doesn't sit actors on it, so the game sees it as free).
+        bool FurnitureInUse(RE::TESObjectREFR* a_ref, const std::vector<void*>& a_byScenes)
+        {
+            using func_t = bool(RE::BSScript::IVirtualMachine*, RE::VMStackID, RE::TESObjectREFR*, bool);
+            static REL::Relocation<func_t> isFurnitureInUse{ RELOCATION_ID(55661, 56192) };
+            return std::ranges::find(a_byScenes, static_cast<void*>(a_ref)) != a_byScenes.end() || isFurnitureInUse(nullptr, 0, a_ref, false);
+        }
+
+        std::vector<void*> FurnitureOfScenes()
+        {
+            std::vector<std::int32_t> ids;
+            {
+                std::scoped_lock guard{ lock };
+                for (const auto& slot : slots) {
+                    if (slot.active && slot.ostimId >= 0) {
+                        ids.push_back(slot.ostimId);
+                    }
+                }
+            }
+            std::vector<void*> out;
+            for (const auto id : ids) {
+                auto* thread = ostim->getThread(id);
+                if (auto* ref = thread ? thread->getFurnitureObject() : nullptr) {
+                    out.push_back(ref);
+                }
+            }
+            return out;
+        }
+
         RE::TESObjectREFR* NearestFurniture(RE::Actor* a_center, const std::string& a_type)
         {
             auto* tes = RE::TES::GetSingleton();
@@ -1282,10 +1332,12 @@ namespace Threads
             RE::TESObjectREFR* best = nullptr;
             float bestDistance = 0.0f;
             const auto origin = a_center->GetPosition();
+            const auto used = FurnitureOfScenes();
+            // OStim's own search: any free object of the type, at most 96 units above or below.
             tes->ForEachReferenceInRange(a_center, 1500.0f, [&](RE::TESObjectREFR* a_ref) {
-                if (a_ref && a_ref->GetBaseObject() && a_ref->GetBaseObject()->Is(RE::FormType::Furniture) && !a_ref->IsDisabled() && FurnitureIsA(a_ref, a_type)) {
+                if (a_ref && a_ref->GetBaseObject() && !a_ref->IsDisabled() && std::abs(a_ref->GetPositionZ() - origin.z) <= 96.0f && FurnitureIsA(a_ref, a_type)) {
                     const auto distance = a_ref->GetPosition().GetDistance(origin);
-                    if (!best || distance < bestDistance) {
+                    if ((!best || distance < bestDistance) && !FurnitureInUse(a_ref, used)) {
                         best = a_ref;
                         bestDistance = distance;
                     }

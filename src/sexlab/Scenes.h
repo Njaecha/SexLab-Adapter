@@ -35,6 +35,8 @@ namespace Scenes
         std::int32_t males{ -1 };
         std::int32_t females{ -1 };
         std::int32_t creatures{ -1 };
+        bool devices{ false };    // a restraint was asked for
+        bool aggression{ false };  // an aggressive scene was asked for, by tag or by naming a victim
     };
 
     void BuildAsync();

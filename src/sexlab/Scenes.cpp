@@ -32,10 +32,10 @@ namespace Scenes
             return out;
         }
 
-        // Base OStim's own scenes are utility scenes, not SexLab-style animations.
-        bool Offered(const Scene& a_scene)
+        // Of base OStim's own scenes only the sexual ones; the rest are idles, hugs and the like.
+        bool Offered(const Scene& a_scene, bool a_devices = false)
         {
-            return !a_scene.transition && a_scene.firstStage.empty() && !a_scene.id.starts_with("ostim") && !Translation::IsBlacklisted(a_scene.tags);
+            return !a_scene.transition && a_scene.firstStage.empty() && (!a_scene.id.starts_with("ostim") || Translation::IsSexual(a_scene.slTags)) && !Translation::IsBlacklisted(a_scene.tags, a_devices);
         }
 
         // Packs name an animation's stages Name-1, Name-2 and so on. A stage 1 that is a transition doesn't count.
@@ -147,10 +147,10 @@ namespace Scenes
 
         bool Matches(const Scene& a_scene, const Filter& a_filter)
         {
-            if (!Offered(a_scene) || !a_scene.enabled) {
+            if (!Offered(a_scene, a_filter.devices) || !a_scene.enabled) {
                 return false;
             }
-            if (a_scene.noRandom && a_filter.required.empty() && a_filter.optional.empty()) {
+            if (a_scene.noRandom && !a_filter.aggression && a_filter.required.empty() && a_filter.optional.empty()) {
                 return false;
             }
             if (a_filter.actorCount > 0 && static_cast<std::int32_t>(a_scene.positions.size()) != a_filter.actorCount) {

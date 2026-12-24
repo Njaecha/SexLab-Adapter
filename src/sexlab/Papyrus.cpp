@@ -5,6 +5,7 @@
 #include "sexlab/Registry.h"
 #include "sexlab/Scenes.h"
 #include "sexlab/Actors.h"
+#include "sexlab/FreeCamera.h"
 #include "sexlab/Threads.h"
 #include "sexlab/Translation.h"
 
@@ -255,19 +256,46 @@ namespace Papyrus
             return std::nullopt;
         }
 
+        Scenes::Filter MakeFilter(const Requests::Request& a_request)
+        {
+            Scenes::Filter filter;
+            filter.actorCount = a_request.actorCount;
+            filter.suppress = a_request.suppress;
+            filter.optional = a_request.optional;
+            if (a_request.requireAll) {
+                filter.required = a_request.tags;
+            } else {
+                filter.optional.insert(filter.optional.end(), a_request.tags.begin(), a_request.tags.end());
+            }
+            filter.devices = Translation::AsksForDevice(filter.required) || Translation::AsksForDevice(filter.optional);
+            return filter;
+        }
+
         Scenes::Filter MakeFilter(std::int32_t a_count, std::string_view a_tags, std::string_view a_suppress, bool a_requireAll)
         {
-            const auto request = Requests::Parse(a_count, a_tags, a_suppress, a_requireAll);
-            Scenes::Filter filter;
-            filter.actorCount = a_count;
-            filter.suppress = request.suppress;
-            filter.optional = request.optional;
-            if (a_requireAll) {
-                filter.required = request.tags;
-            } else {
-                filter.optional.insert(filter.optional.end(), request.tags.begin(), request.tags.end());
+            auto request = Requests::Parse(a_count, a_tags, a_suppress, a_requireAll);
+            request.actorCount = a_count;
+            request.requireAll = a_requireAll;
+            return MakeFilter(request);
+        }
+
+        bool FitsInOrder(const Scenes::Scene& a_scene, const std::vector<RE::Actor*>& a_actors)
+        {
+            if (a_scene.positions.size() != a_actors.size()) {
+                return false;
             }
-            return filter;
+            for (std::size_t i = 0; i < a_actors.size(); ++i) {
+                const auto& pos = a_scene.positions[i];
+                const auto sex = Actors::Sex(a_actors[i]);
+                if (!pos.raceKey.empty() || sex >= 3) {
+                    if (sex < 3 || Scenes::Lower(pos.raceKey) != Scenes::Lower(Actors::GetRaceKey(a_actors[i]->GetRace()))) {
+                        return false;
+                    }
+                } else if ((pos.sex == "female" && sex == 0) || (pos.sex == "male" && sex == 1)) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         std::int32_t SceneGender(const Scenes::Position& a_pos)
@@ -320,6 +348,37 @@ namespace Papyrus
                 out.push_back(q.anyActionType);
                 out.push_back(q.allActionTypes);
                 out.push_back(q.actionBlacklistTypes);
+            }
+            return out;
+        }
+
+        // Up to ten scenes for a request that names tags or a victim, without furniture and suiting the actors in this order.
+        // OStim's random pick would leave out every scene marked noRandomSelection, such as the aggressive ones.
+        std::vector<std::string> RequestScenes(RE::StaticFunctionTag*, std::int32_t a_request, bool a_hasVictim, std::vector<RE::Actor*> a_actors)
+        {
+            std::erase(a_actors, nullptr);
+            const auto request = Requests::Get(a_request).value_or(Requests::Request{});
+            auto filter = MakeFilter(request);
+            filter.actorCount = static_cast<std::int32_t>(a_actors.size());
+            filter.aggression = Translation::WantsAggression(request, a_hasVictim);
+            if (!filter.aggression && filter.required.empty() && filter.optional.empty()) {
+                return {};
+            }
+            std::vector<std::string> out;
+            for (auto& id : Scenes::Query(filter, 0)) {
+                const auto scene = Scenes::Get(id);
+                if (!scene || !scene->furniture.empty() || !FitsInOrder(*scene, a_actors)) {
+                    continue;
+                }
+                const auto isAggressive = [](const std::string& a_tag) { return Translation::IsAggressionTag(a_tag); };
+                const bool aggressive = std::ranges::any_of(scene->tags, isAggressive) || std::ranges::any_of(scene->slTags, isAggressive);
+                if (filter.aggression != aggressive && !(aggressive && filter.devices)) {
+                    continue;
+                }
+                out.push_back(std::move(id));
+                if (out.size() == 10) {
+                    break;
+                }
             }
             return out;
         }
@@ -603,21 +662,7 @@ namespace Papyrus
             auto out = ScenesForActors(a_tag, std::move(a_ids), actors);
             std::erase_if(out, [&](const std::string& a_id) {
                 const auto scene = Scenes::Get(a_id);
-                if (!scene || scene->positions.size() != actors.size()) {
-                    return true;
-                }
-                for (std::size_t i = 0; i < actors.size(); ++i) {
-                    const auto& pos = scene->positions[i];
-                    const auto sex = Actors::Sex(actors[i]);
-                    if (!pos.raceKey.empty() || sex >= 3) {
-                        if (sex < 3 || Scenes::Lower(pos.raceKey) != Scenes::Lower(Actors::GetRaceKey(actors[i]->GetRace()))) {
-                            return true;
-                        }
-                    } else if ((pos.sex == "female" && sex == 0) || (pos.sex == "male" && sex == 1)) {
-                        return true;
-                    }
-                }
-                return false;
+                return !scene || !FitsInOrder(*scene, actors);
             });
             return out;
         }
@@ -988,16 +1033,12 @@ namespace Papyrus
 
         bool InFreeCamera(RE::StaticFunctionTag*)
         {
-            auto* camera = RE::PlayerCamera::GetSingleton();
-            return camera && camera->IsInFreeCameraMode();
+            return FreeCamera::IsOn();
         }
 
         void SetFreeCamera(RE::StaticFunctionTag*, bool a_enable)
         {
-            auto* camera = RE::PlayerCamera::GetSingleton();
-            if (camera && camera->IsInFreeCameraMode() != a_enable) {
-                camera->ToggleFreeCameraMode(false);
-            }
+            FreeCamera::Set(a_enable);
         }
     }
 
@@ -1064,6 +1105,7 @@ namespace Papyrus
         a_vm->RegisterFunction("FaceGetExpression", kClass, FaceGetExpression);
         a_vm->RegisterFunction("FaceClear", kClass, FaceClear);
         a_vm->RegisterFunction("SceneQuery", kClass, SceneQuery);
+        a_vm->RegisterFunction("RequestScenes", kClass, RequestScenes);
         a_vm->RegisterFunction("StartThread", kClass, StartThread);
         a_vm->RegisterFunction("CalmBegin", kClass, CalmBegin);
         a_vm->RegisterFunction("CalmBind", kClass, CalmBind);

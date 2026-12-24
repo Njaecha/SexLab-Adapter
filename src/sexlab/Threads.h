@@ -38,6 +38,7 @@ namespace Threads
     RE::Actor* GetVictim(std::int32_t a_tid);
     std::vector<std::string> GetHooks(std::int32_t a_tid);
     bool HasPlayer(std::int32_t a_tid);
+    bool IsPlayerInScene(std::int32_t a_except = -1);  // or waiting for OStim to start one
     bool IsAggressive(std::int32_t a_tid);
     bool HasContext(std::int32_t a_tid, std::string_view a_context);
     std::string GetScene(std::int32_t a_tid);
