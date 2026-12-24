@@ -799,9 +799,13 @@ Function OnThreadStage(Quest ThreadQuest, String FinishEvent, Bool LeadInEnded, 
 	RunHooks(thread, 1)
 EndFunction
 
-Function OnThreadOrgasm(Quest ThreadQuest, Actor ActorRef, Int Count, Int ThreadID) Global
+; SceneClimax: send the OrgasmStart thread event too. SexLab P+ with separate (SLSO) orgasms sends it only for NPC-only
+; threads; with the player, each orgasm is just SexLabOrgasm and SexLabOrgasmSeparate.
+Function OnThreadOrgasm(Quest ThreadQuest, Actor ActorRef, Int Count, Int ThreadID, Bool SceneClimax) Global
 	sslThreadController thread = ThreadQuest as sslThreadController
-	thread.SendThreadEvent("OrgasmStart")
+	If SceneClimax
+		thread.SendThreadEvent("OrgasmStart")
+	EndIf
 	SendTrackedEvent(ActorRef, "Orgasm", ThreadID)
 	Int eid = ModEvent.Create("SexLabOrgasm")
 	If eid

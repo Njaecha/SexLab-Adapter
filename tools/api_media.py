@@ -922,7 +922,12 @@ FUNCTIONS = {
         Return out
     """),
     f"{SC}.GetSettingBool": setting_get("Bool", "asSetting"),
-    f"{SC}.GetSettingInt": setting_get("Int", "asSetting"),
+    # The adapter always climaxes like SexLab P+'s SLSO mode (per-actor orgasms, see SeparateOrgasms), whatever is stored.
+    f"{SC}.GetSettingInt": body(f"""
+        If asSetting == "iClimaxType"
+            Return 2
+        EndIf
+    """) + setting_get("Int", "asSetting"),
     f"{SC}.GetSettingFlt": setting_get("Flt", "asSetting"),
     f"{SC}.GetSettingStr": setting_get("Str", "asSetting"),
     f"{SC}.GetSettingIntA": setting_get("Int", 'asSetting + "." + n'),

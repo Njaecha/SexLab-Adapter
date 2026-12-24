@@ -342,6 +342,7 @@ namespace Threads
             }
             std::int32_t tid = -1;
             std::int32_t count = 0;
+            bool sceneClimax = false;
             {
                 std::scoped_lock guard{ lock };
                 auto* slot = FindActive(a_ostimId);
@@ -349,12 +350,16 @@ namespace Threads
                     return;
                 }
                 count = ++slot->orgasms[actor->GetFormID()];
-                slot->orgasmPending = true;
+                // Like SexLab P+ with separate (SLSO) orgasms, its default: a thread with the player sends only the
+                // per-actor orgasm events, while an NPC-only thread also sends the scene's OrgasmStart/OrgasmEnd.
+                // Mods such as Unforgiving Devices treat OrgasmStart in a player thread as "the player came".
+                sceneClimax = !slot->hasPlayer;
+                slot->orgasmPending |= sceneClimax;
                 tid = static_cast<std::int32_t>(slot - slots.data());
             }
             logger::info("Thread {}: {} climaxed ({})", tid, actor->GetName(), count);
             if (auto* quest = GetQuest(tid)) {
-                CallGlobal("OnThreadOrgasm", quest, actor.get(), count, tid);
+                CallGlobal("OnThreadOrgasm", quest, actor.get(), count, tid, bool{ sceneClimax });
             }
         }
 
